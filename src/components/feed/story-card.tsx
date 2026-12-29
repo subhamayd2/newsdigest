@@ -158,11 +158,11 @@ export function StoryCard({
           <RelativeTime iso={story.publishedAt} />
         </div>
 
-        <h2 className="mt-3 line-clamp-4 font-display text-[1.75rem] leading-[1.08] font-medium tracking-[-0.01em] text-balance [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-[1.375rem] sm:text-[2rem]">
+        <h2 className="mt-3 line-clamp-4 font-display text-[1.75rem] leading-[1.18] font-medium tracking-[-0.01em] text-balance [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-[1.375rem] sm:text-[2rem]">
           {story.title}
         </h2>
 
-        <p className="mt-3 line-clamp-3 text-[0.9375rem] leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-2 [@media(max-height:700px)]:text-sm">
+        <p className="mt-4 line-clamp-3 text-[0.9375rem] leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-sm">
           {story.summary}
         </p>
 

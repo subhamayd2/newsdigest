@@ -1,7 +1,7 @@
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 
-import { FeedShell } from "@/components/feed/feed-shell";
+import { FeedExperience } from "@/components/feed/feed-experience";
 import { getCurrentUser } from "@/lib/appwrite/auth-server";
 import { getPreferencesForUser } from "@/lib/preferences/server";
 import { getFeedPage } from "@/lib/stories/queries";
@@ -38,5 +38,5 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     limit: FEED_PAGE_SIZE,
   });
 
-  return <FeedShell view={view} signedIn={Boolean(user)} initialPage={initialPage} />;
+  return <FeedExperience signedIn={Boolean(user)} initialView={view} initialPage={initialPage} />;
 }

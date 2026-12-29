@@ -9,6 +9,9 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { FEED_PAGE_SIZE, type FeedPage, type FeedStory, type FeedView } from "@/lib/stories/types";
 import { cn } from "@/lib/utils";
 
+const PULL_THRESHOLD = 64;
+const PULL_MAX = 96;
+
 const stateCardClassName =
   "flex h-dvh snap-start snap-always flex-col items-center justify-center gap-3 px-8 text-center";
 
@@ -16,13 +19,21 @@ const stateTitleClassName = "font-display text-3xl leading-tight font-medium tex
 
 const stateBodyClassName = "max-w-[34ch] text-sm leading-relaxed text-muted-foreground";
 
+type RefreshState = "idle" | "refreshing" | "done" | "error";
+
 function mergeStories(current: FeedStory[], incoming: FeedStory[]): FeedStory[] {
   const seen = new Set(current.map((story) => story.id));
   const unique = incoming.filter((story) => !seen.has(story.id));
   return unique.length === 0 ? current : [...current, ...unique];
 }
 
-function EmptyState({ view }: { view: FeedView }) {
+function EmptyState({
+  view,
+  onViewChange,
+}: {
+  view: FeedView;
+  onViewChange?: (view: FeedView) => void;
+}) {
   if (view === "for-you") {
     return (
       <section className={stateCardClassName} aria-label="No stories in your topics yet">
@@ -37,15 +48,28 @@ function EmptyState({ view }: { view: FeedView }) {
           >
             Change topics in Settings
           </Link>
-          <Link
-            href="/?view=top"
-            className={cn(
-              buttonVariants({ variant: "outline", size: "lg" }),
-              "h-11 rounded-lg px-5",
-            )}
-          >
-            See Top Stories
-          </Link>
+          {onViewChange ? (
+            <button
+              type="button"
+              onClick={() => onViewChange("top")}
+              className={cn(
+                buttonVariants({ variant: "outline", size: "lg" }),
+                "h-11 rounded-lg px-5",
+              )}
+            >
+              See Top Stories
+            </button>
+          ) : (
+            <Link
+              href="/?view=top"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "lg" }),
+                "h-11 rounded-lg px-5",
+              )}
+            >
+              See Top Stories
+            </Link>
+          )}
         </div>
       </section>
     );
@@ -72,21 +96,28 @@ function LoadingCard() {
   );
 }
 
-function EndCard({ view }: { view: FeedView }) {
+function EndCard({
+  view,
+  onViewChange,
+}: {
+  view: FeedView;
+  onViewChange?: (view: FeedView) => void;
+}) {
   return (
     <section className={stateCardClassName} aria-label="End of feed">
       <h2 className={stateTitleClassName}>You&apos;re all caught up</h2>
       <p className={stateBodyClassName}>Check back later for the next edition.</p>
-      {view === "for-you" ? (
-        <Link
-          href="/?view=top"
+      {view === "for-you" && onViewChange ? (
+        <button
+          type="button"
+          onClick={() => onViewChange("top")}
           className={cn(
             buttonVariants({ variant: "outline", size: "lg" }),
             "mt-2 h-11 rounded-lg px-5",
           )}
         >
           See Top Stories
-        </Link>
+        </button>
       ) : null}
     </section>
   );
@@ -104,10 +135,22 @@ function ErrorCard({ onRetry }: { onRetry: () => void }) {
   );
 }
 
-export function Feed({ initialPage, view }: { initialPage: FeedPage; view: FeedView }) {
+export function Feed({
+  initialPage,
+  view,
+  onPageRefreshed,
+  onViewChange,
+}: {
+  initialPage: FeedPage;
+  view: FeedView;
+  onPageRefreshed?: (page: FeedPage) => void;
+  onViewChange?: (view: FeedView) => void;
+}) {
   const [stories, setStories] = useState<FeedStory[]>(initialPage.stories);
   const [nextCursor, setNextCursor] = useState<string | null>(initialPage.nextCursor);
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
+  const [pull, setPull] = useState(0);
+  const [refreshState, setRefreshState] = useState<RefreshState>("idle");
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
@@ -143,6 +186,61 @@ export function Feed({ initialPage, view }: { initialPage: FeedPage; view: FeedV
       loadingRef.current = false;
     }
   }, [nextCursor, view]);
+
+  const moveByCards = useCallback(
+    (direction: number) => {
+      const scroller = scrollRef.current;
+
+      if (!scroller) {
+        return;
+      }
+
+      const cardHeight = scroller.clientHeight;
+
+      if (cardHeight <= 0) {
+        return;
+      }
+
+      const currentIndex = Math.round(scroller.scrollTop / cardHeight);
+      const targetIndex = Math.min(
+        Math.max(stories.length - 1, 0),
+        Math.max(0, currentIndex + direction),
+      );
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+      scroller.scrollTo({
+        top: targetIndex * cardHeight,
+        behavior: reduceMotion ? "auto" : "smooth",
+      });
+    },
+    [stories.length],
+  );
+
+  const refreshFeed = useCallback(async () => {
+    setRefreshState("refreshing");
+
+    try {
+      const params = new URLSearchParams({ view, limit: String(FEED_PAGE_SIZE) });
+      const response = await fetch(`/api/feed?${params.toString()}`, { cache: "no-store" });
+
+      if (!response.ok) {
+        throw new Error(`Feed request failed with ${response.status}`);
+      }
+
+      const page = (await response.json()) as FeedPage;
+
+      setStories(page.stories);
+      setNextCursor(page.nextCursor);
+      setStatus("idle");
+      onPageRefreshed?.(page);
+      scrollRef.current?.scrollTo({ top: 0 });
+      setRefreshState("done");
+      window.setTimeout(() => setRefreshState("idle"), 1200);
+    } catch {
+      setRefreshState("error");
+      window.setTimeout(() => setRefreshState("idle"), 2000);
+    }
+  }, [onPageRefreshed, view]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
@@ -183,77 +281,216 @@ export function Feed({ initialPage, view }: { initialPage: FeedPage; view: FeedV
         return;
       }
 
-      let direction = 0;
-
       if (event.key === "ArrowDown" || event.key === "j") {
-        direction = 1;
+        event.preventDefault();
+        moveByCards(1);
       } else if (event.key === "ArrowUp" || event.key === "k") {
-        direction = -1;
+        event.preventDefault();
+        moveByCards(-1);
       }
-
-      if (direction === 0) {
-        return;
-      }
-
-      const scroller = scrollRef.current;
-
-      if (!scroller) {
-        return;
-      }
-
-      event.preventDefault();
-      const cardHeight = scroller.clientHeight;
-
-      if (cardHeight <= 0) {
-        return;
-      }
-
-      const currentIndex = Math.round(scroller.scrollTop / cardHeight);
-      const targetIndex = Math.min(
-        Math.max(stories.length - 1, 0),
-        Math.max(0, currentIndex + direction),
-      );
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-      scroller.scrollTo({
-        top: targetIndex * cardHeight,
-        behavior: reduceMotion ? "auto" : "smooth",
-      });
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [stories.length]);
+  }, [moveByCards]);
+
+  useEffect(() => {
+    const scroller = scrollRef.current;
+
+    if (!scroller) {
+      return;
+    }
+
+    let delta = 0;
+    let lastEventAt = 0;
+    let lockedUntil = 0;
+
+    function handleWheel(event: WheelEvent) {
+      if (event.ctrlKey || event.metaKey || Math.abs(event.deltaY) < 1) {
+        return;
+      }
+
+      event.preventDefault();
+      const now = performance.now();
+
+      if (now < lockedUntil) {
+        return;
+      }
+
+      if (now - lastEventAt > 180) {
+        delta = 0;
+      }
+
+      lastEventAt = now;
+      delta += event.deltaY;
+
+      if (Math.abs(delta) < 24) {
+        return;
+      }
+
+      const direction = delta > 0 ? 1 : -1;
+      delta = 0;
+      lockedUntil = now + 420;
+      moveByCards(direction);
+    }
+
+    scroller.addEventListener("wheel", handleWheel, { passive: false });
+    return () => scroller.removeEventListener("wheel", handleWheel);
+  }, [moveByCards]);
+
+  useEffect(() => {
+    const root = scrollRef.current;
+
+    if (!root) {
+      return;
+    }
+
+    const scroller: HTMLDivElement = root;
+    let startY: number | null = null;
+    let distance = 0;
+
+    function updateDistance(value: number) {
+      distance = value;
+      setPull(value);
+    }
+
+    function handleTouchStart(event: TouchEvent) {
+      if (refreshState !== "idle" || scroller.scrollTop > 0 || event.touches.length !== 1) {
+        startY = null;
+        return;
+      }
+
+      startY = event.touches[0].clientY;
+    }
+
+    function handleTouchMove(event: TouchEvent) {
+      if (startY === null || refreshState !== "idle") {
+        return;
+      }
+
+      if (scroller.scrollTop > 0) {
+        startY = null;
+        updateDistance(0);
+        return;
+      }
+
+      const currentY = event.touches[0]?.clientY;
+
+      if (currentY === undefined) {
+        return;
+      }
+
+      const deltaY = currentY - startY;
+
+      if (deltaY <= 0) {
+        if (distance > 0) {
+          updateDistance(0);
+        }
+        return;
+      }
+
+      event.preventDefault();
+      updateDistance(Math.min(PULL_MAX, deltaY * 0.5));
+    }
+
+    function handleTouchEnd() {
+      if (startY === null) {
+        return;
+      }
+
+      const shouldRefresh = distance >= PULL_THRESHOLD;
+      startY = null;
+      updateDistance(0);
+
+      if (shouldRefresh) {
+        void refreshFeed();
+      }
+    }
+
+    function handleTouchCancel() {
+      startY = null;
+      updateDistance(0);
+    }
+
+    scroller.addEventListener("touchstart", handleTouchStart, { passive: true });
+    scroller.addEventListener("touchmove", handleTouchMove, { passive: false });
+    scroller.addEventListener("touchend", handleTouchEnd, { passive: true });
+    scroller.addEventListener("touchcancel", handleTouchCancel, { passive: true });
+
+    return () => {
+      scroller.removeEventListener("touchstart", handleTouchStart);
+      scroller.removeEventListener("touchmove", handleTouchMove);
+      scroller.removeEventListener("touchend", handleTouchEnd);
+      scroller.removeEventListener("touchcancel", handleTouchCancel);
+    };
+  }, [refreshFeed, refreshState]);
+
+  const pullLabel =
+    refreshState === "refreshing"
+      ? "Refreshing…"
+      : refreshState === "done"
+        ? "Updated"
+        : refreshState === "error"
+          ? "Couldn't refresh"
+          : pull >= PULL_THRESHOLD
+            ? "Release to refresh"
+            : pull > 0
+              ? "Pull to refresh"
+              : null;
+  const indicatorVisible = refreshState !== "idle" || pull > 0;
 
   return (
-    <div
-      ref={scrollRef}
-      tabIndex={0}
-      aria-label="News feed"
-      className="h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden"
-    >
-      {stories.length === 0 ? (
-        <EmptyState view={view} />
-      ) : (
-        stories.map((story, index) => (
-          <StoryCard
-            key={story.id}
-            story={story}
-            index={index}
-            total={stories.length}
-            priority={index === 0}
-          />
-        ))
-      )}
+    <>
+      <div
+        aria-live="polite"
+        className={cn(
+          "pointer-events-none absolute inset-x-0 top-16 z-30 flex justify-center transition-opacity duration-150 ease-[cubic-bezier(0.22,1,0.36,1)]",
+          indicatorVisible ? "opacity-100" : "opacity-0",
+        )}
+      >
+        <span
+          className="rounded-full border border-border bg-background px-3 py-1.5 text-xs font-medium text-foreground/80"
+          style={
+            refreshState === "idle"
+              ? { transform: `translateY(${Math.min(pull, PULL_MAX) - PULL_MAX}px)` }
+              : undefined
+          }
+        >
+          {pullLabel ?? "Pull to refresh"}
+        </span>
+      </div>
 
-      {stories.length > 0 && status === "loading" ? <LoadingCard /> : null}
-      {status === "error" ? <ErrorCard onRetry={() => void loadMore()} /> : null}
+      <div
+        ref={scrollRef}
+        tabIndex={0}
+        aria-label="News feed"
+        className="h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden"
+      >
+        {stories.length === 0 ? (
+          <EmptyState view={view} onViewChange={onViewChange} />
+        ) : (
+          stories.map((story, index) => (
+            <StoryCard
+              key={story.id}
+              story={story}
+              index={index}
+              total={stories.length}
+              priority={index === 0}
+            />
+          ))
+        )}
 
-      {stories.length > 0 && status === "idle" && nextCursor ? (
-        <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
-      ) : null}
+        {stories.length > 0 && status === "loading" ? <LoadingCard /> : null}
+        {status === "error" ? <ErrorCard onRetry={() => void loadMore()} /> : null}
 
-      {stories.length > 0 && status === "idle" && !nextCursor ? <EndCard view={view} /> : null}
-    </div>
+        {stories.length > 0 && status === "idle" && nextCursor ? (
+          <div ref={sentinelRef} aria-hidden="true" className="h-px w-full" />
+        ) : null}
+
+        {stories.length > 0 && status === "idle" && !nextCursor ? (
+          <EndCard view={view} onViewChange={onViewChange} />
+        ) : null}
+      </div>
+    </>
   );
 }
