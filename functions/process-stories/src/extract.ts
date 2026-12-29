@@ -8,6 +8,13 @@ import { StoryError } from "./errors.js";
 
 export const MIN_CONTENT_CHARS = 300;
 
+const FALLBACK_BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const ARTICLE_HEADERS = {
+  accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+  "accept-language": "en-IN,en;q=0.9",
+};
+
 type RobotsRule = ReturnType<typeof robotsParser>;
 
 export type ExtractableStory = {
@@ -194,17 +201,32 @@ export class ArticleExtractor {
     }
 
     let response: Response;
-
-    try {
-      response = await this.fetchImpl(story.url, {
+    const fetchArticle = (userAgent: string) =>
+      this.fetchImpl(story.url, {
         method: "GET",
         redirect: "follow",
         headers: {
-          "user-agent": this.userAgent,
-          accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+          ...ARTICLE_HEADERS,
+          "user-agent": userAgent,
         },
         signal: AbortSignal.timeout(this.timeoutMs),
       });
+
+    try {
+      response = await fetchArticle(this.userAgent);
+
+      if (
+        (response.status === 401 || response.status === 403) &&
+        this.userAgent !== FALLBACK_BROWSER_USER_AGENT
+      ) {
+        try {
+          await response.body?.cancel();
+        } catch {
+          // Best-effort cleanup before retrying with a browser-compatible agent.
+        }
+
+        response = await fetchArticle(FALLBACK_BROWSER_USER_AGENT);
+      }
     } catch (error) {
       if (fallback) {
         return fallback;

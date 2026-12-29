@@ -809,6 +809,46 @@ test("extracts readable HTML, falls back to long excerpts, and rejects thin cont
   );
 });
 
+test("retries a bot-blocked article once with a browser-compatible user agent", async () => {
+  const html = `<html><head><title>Example</title></head><body><article><p>${"A detailed local report about the city event. ".repeat(
+    20,
+  )}</p></article></body></html>`;
+  const agents: string[] = [];
+  const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = String(input);
+
+    if (url.endsWith("/robots.txt")) {
+      return new Response("User-agent: *\nAllow: /", { status: 200 });
+    }
+
+    const headers = new Headers(init?.headers);
+    const agent = headers.get("user-agent") ?? "";
+    agents.push(agent);
+
+    if (agent === "NewsDigestBot/0.1") {
+      return new Response("", { status: 403, headers: { "content-type": "text/html" } });
+    }
+
+    return new Response(html, { status: 200, headers: { "content-type": "text/html" } });
+  }) as unknown as typeof fetch;
+
+  const extractor = new ArticleExtractor({
+    fetchImpl,
+    timeoutMs: 1_000,
+    userAgent: "NewsDigestBot/0.1",
+  });
+  const result = await extractor.extract({
+    url: "https://example.com/blocked",
+    rawExcerpt: "Too short.",
+    imageUrl: null,
+  });
+
+  assert.equal(result.source, "article");
+  assert.equal(agents.length, 2);
+  assert.equal(agents[0], "NewsDigestBot/0.1");
+  assert.ok(!agents[1].includes("NewsDigestBot"));
+});
+
 test("processes a pending story end to end with retries and stale locks", async () => {
   const { tables, state } = createFakeTables({
     stories: [pendingStory()],

@@ -62,7 +62,7 @@
   - `qwen3-30b`, `gpt-oss-20b`, and `mistral-small` failed format/length constraints; `gpt-4.1-nano` and DeepSeek V3.2 were more reliable but misclassified or cost more.
   - Classification was split to Jev 1.16 at $0.021/M input and $0/M output. On a 19-story validation set, the Jev chain published **19/19** stories: 15 direct Jev choices and 4 low-confidence source-default fallbacks.
   - Jev used about 3,320 input tokens and 670 output tokens per story (~$0.00007 classification cost/story); Gemini summaries used about 33,800 input and 2,530 output tokens across the 19-story run. Measured combined cost was roughly **$0.00030/story** (~$0.17 for 575 pending stories at the time of validation).
-- Verified format, tests, typecheck, lint, both Function typechecks, schema setup, seed dry-runs, env check, and production build. Current test suite: **53 passing tests**.
+- Verified format, tests, typecheck, lint, both Function typechecks, schema setup, seed dry-runs, env check, and production build. Current test suite: **54 passing tests**.
 
 ### Repository and documentation
 
@@ -97,7 +97,7 @@
   - `feed-experience.tsx`: client shell with cached view switching + background prefetch, desktop centered column, keyboard hint; wheel/mouse-drag/touch navigation and pull-to-refresh live in `feed.tsx`.
 - Keyboard: ↑/↓ and j/k scroll one card when focus is not in an input; respects `prefers-reduced-motion`.
 - Verified against live Appwrite data: `/api/feed` paging has no duplicates; browser run loaded 84 ready stories across pages with 84 unique cards and the end card; 360×640 iframe check confirmed card content fits one viewport (533px content in 640px card) and header has no overflow; console clean.
-- Tests/quality: 53 passing tests, lint, typecheck, and production build green. Note: uses plain `<img>` for hotlinked publisher images (next/image optimizer bypassed, failed loads fall back to ink) and calls `await connection()` in `src/app/page.tsx` so Appwrite network reads always run at request time under Cache Components.
+- Tests/quality: 54 passing tests, lint, typecheck, and production build green. Note: uses plain `<img>` for hotlinked publisher images (next/image optimizer bypassed, failed loads fall back to ink) and calls `await connection()` in `src/app/page.tsx` so Appwrite network reads always run at request time under Cache Components.
 - Remaining for M5: manual real-device check on iOS Safari and Android Chrome.
 
 ### Google News fix (2026-12-30)
@@ -105,7 +105,7 @@
 - `functions/ingest-feeds/src/fetch.ts` now resolves Google News links to publisher URLs even when Google serves the HTML interstitial: it follows direct redirects, then exchanges the page's `data-n-a-id` / `data-n-a-ts` / `data-n-a-sg` signals through Google's batchexecute endpoint (`Fbv4je` / `garturlres`). Unresolved links are skipped in the adapter instead of being inserted as pending candidates.
 - Added `scripts/resolve-google-stories.ts` / `npm run resolve:google` (`--dry-run` supported) to rewrite existing Google News story rows to publisher URLs and requeue them as `pending`.
 - Backfill run against Appwrite: 242 Google News rows (120 failed, 122 pending), 242 resolved, 231 updated with 0 errors. The remaining 11 are duplicates (4 within the batch, 7 already present as publisher stories) and were left untouched.
-- Test suite is now **53 passing tests** (includes M5 preference-expansion and Local News region tests).
+- Test suite is now **54 passing tests** (includes M5 preference-expansion and Local News region tests).
 - **Deployed 2026-12-30:** `ingest-feeds` now runs deployment `6b33fe39810252849647` (prebuilt esbuild bundle, ready/active). Smoke test on `google-local-news`: 13 considered, 8 Google links resolved, 0 unresolved, 0 errors.
 
 ## 2. Issues we had and their solutions
@@ -149,7 +149,7 @@
 - **Classification provenance:** `stories.llmModel` stores the summary model (Gemini); the Jev classification model and Jev token counts exist in Function logs but not as story columns. Confidence is now stored; consider adding `classificationModel` (and optionally split token counts) for easier audits.
 - **Prompt/chain versioning:** stored `promptVersion` remains `m4-v2`; Jev classification is configured separately by `LLM_CLASSIFY_MODEL` and is not versioned independently in the DB. Consider bumping/versioning the chain when classification logic changes.
 - **Legacy classifier cleanup:** `functions/process-stories/src/classify.ts` still contains the earlier chat-JSON classification path and its tests; the deployed worker is Jev-only and esbuild tree-shakes the unused path out of the bundle. Decide whether to keep it as a future fallback or remove it.
-- **Local News region:** implemented per reader on 2026-12-30. Settings offers device location (browser geolocation + BigDataCloud reverse geocode) with city search/autocomplete (Open-Meteo, India only) and All India default; stored in `preferences.localRegion` / `localRegionLabel`. Settings shows the picker; `ingest-feeds` creates a region-tagged Google News source on demand for any selected city; `stories.region` is copied from the source; For You filters Local News by the reader's region; classifier prompt updated to "the source's region". Seeded All India + 8 metro city feeds remain. Latest deployments: `ingest-feeds` `6b340d314c4008fb9f2c`, `process-stories` `6b340a9f3da2a5348646`; `PROCESS_BATCH_SIZE` raised to 80 (config validation now allows up to 200; a manual batch-80 run processed 80 stories in 121s). Verified on-demand Jaipur source + region-tagged stories. City feed queries use `<city> (local OR city OR civic OR police OR municipal) news when:2d` with a per-source `itemLimit` of 20 (added `sources.itemLimit`); the earlier `<city> local news` query returned stale Kolkata items.
+- **Local News region:** implemented per reader on 2026-12-30. Settings offers device location (browser geolocation + BigDataCloud reverse geocode) with city search/autocomplete (Open-Meteo, India only) and All India default; stored in `preferences.localRegion` / `localRegionLabel`. Settings shows the picker; `ingest-feeds` creates a region-tagged Google News source on demand for any selected city; `stories.region` is copied from the source; For You filters Local News by the reader's region; classifier prompt updated to "the source's region". Seeded All India + 8 metro city feeds remain. Latest deployments: `ingest-feeds` `6b340d314c4008fb9f2c`, `process-stories` `6b340f1dc064befbeacf`; `PROCESS_BATCH_SIZE` raised to 80 (config validation now allows up to 200; a manual batch-80 run processed 80 stories in 121s). Verified on-demand Jaipur source + region-tagged stories. City feed queries use `<city> (local OR city OR civic OR police OR municipal) news when:2d` with a per-source `itemLimit` of 20 (added `sources.itemLimit`); the earlier `<city> local news` query returned stale Kolkata items. Added three Kolkata-specific Google News feeds (`google-local-kolkata-civic`, `-police`, `-city`, itemLimit 15 each). `ArticleExtractor` retries 401/403 article fetches once with a browser-compatible user agent; Kolkata ready City stories went from 4 to 14 after re-running 56 Kolkata stories (remaining failures are mostly TOI/403 blocks).
 - **Near-duplicate stories:** URL-based dedupe is in place; cross-source near-duplicates (for example the same Cameroon concert-crush story from two outlets) are not clustered (non-goal in v1, backlog candidate).
 
 ### Later milestones
@@ -159,7 +159,7 @@
 
 ### Quick reference
 
-- Commands: `npm test` (53 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
+- Commands: `npm test` (54 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
 - Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
 - Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
 - Never commit `.env.local` or secrets; `LLM_API_KEY` lives only in the `process-stories` Function environment. See `README.md`, `PLAN.md`, and `DESIGN_SYSTEM.md` for the full contracts.
