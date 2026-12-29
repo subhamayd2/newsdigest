@@ -336,7 +336,8 @@ async function ensureReaderLocalSources(
 
     const rowId = localSourceRowId(region);
     const name = `Google News · Local · ${label}`.slice(0, 120);
-    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${label} news`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const cityQuery = `${label} (local OR city OR civic OR police OR municipal) news when:2d`;
+    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(cityQuery)}&hl=en-IN&gl=IN&ceid=IN:en`;
     const sourceData = {
       name,
       feedUrl,
@@ -344,6 +345,7 @@ async function ensureReaderLocalSources(
       siteUrl: "https://news.google.com/",
       defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
       region,
+      itemLimit: 20,
       active: true,
     };
 
@@ -393,6 +395,7 @@ async function ensureReaderLocalSources(
       siteUrl: "https://news.google.com/",
       defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
       region,
+      itemLimit: 20,
       active: true,
     });
     existingRegions.add(region);
@@ -471,8 +474,12 @@ export async function runIngestion(options: RunIngestionOptions): Promise<Ingest
         userAgent: config.userAgent,
       });
 
+      const sourceItemLimit =
+        typeof source.itemLimit === "number" && source.itemLimit > 0
+          ? Math.min(50, Math.floor(source.itemLimit))
+          : config.itemLimit;
       const adapterOptions: AdapterOptions = {
-        limit: config.itemLimit,
+        limit: sourceItemLimit,
         now,
         maxAgeHours:
           typeof source.maxAgeHours === "number" && source.maxAgeHours > 0

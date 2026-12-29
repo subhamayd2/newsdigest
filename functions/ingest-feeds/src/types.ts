@@ -13,6 +13,7 @@ export type SourceRow = {
   lastFetchedAt?: string | null;
   lastError?: string | null;
   maxAgeHours?: number | null;
+  itemLimit?: number | null;
 };
 
 export type ParsedFeedItem = {

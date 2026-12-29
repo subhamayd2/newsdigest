@@ -9,6 +9,8 @@ export type SeedSource = {
   region?: string;
   /** Optional per-source freshness override; defaults to MAX_AGE_HOURS. */
   maxAgeHours?: number;
+  /** Optional per-source candidates-per-run override; defaults to FEED_ITEM_LIMIT. */
+  itemLimit?: number;
 };
 
 function googleNewsFeed(query: string): string {
@@ -17,15 +19,19 @@ function googleNewsFeed(query: string): string {
 
 const HACKER_NEWS_SITE = "https://news.ycombinator.com/";
 
+function cityNewsQuery(label: string): string {
+  return `${label} (local OR city OR civic OR police OR municipal) news when:2d`;
+}
+
 const LOCAL_CITY_FEEDS = [
-  { slug: "bengaluru", label: "Bengaluru", query: "Bengaluru news" },
-  { slug: "delhi", label: "Delhi NCR", query: "Delhi NCR news" },
-  { slug: "mumbai", label: "Mumbai", query: "Mumbai news" },
-  { slug: "chennai", label: "Chennai", query: "Chennai news" },
-  { slug: "kolkata", label: "Kolkata", query: "Kolkata news" },
-  { slug: "hyderabad", label: "Hyderabad", query: "Hyderabad news" },
-  { slug: "pune", label: "Pune", query: "Pune news" },
-  { slug: "ahmedabad", label: "Ahmedabad", query: "Ahmedabad news" },
+  { slug: "bengaluru", label: "Bengaluru" },
+  { slug: "delhi", label: "Delhi NCR" },
+  { slug: "mumbai", label: "Mumbai" },
+  { slug: "chennai", label: "Chennai" },
+  { slug: "kolkata", label: "Kolkata" },
+  { slug: "hyderabad", label: "Hyderabad" },
+  { slug: "pune", label: "Pune" },
+  { slug: "ahmedabad", label: "Ahmedabad" },
 ] as const;
 
 /**
@@ -44,15 +50,17 @@ export const SOURCE_SEED: SeedSource[] = [
     siteUrl: "https://news.google.com/",
     defaultSubtopicId: "local-news-city",
     region: "india",
+    itemLimit: 20,
   },
   ...LOCAL_CITY_FEEDS.map((feed) => ({
     id: `google-local-${feed.slug}`,
     name: `Google News · Local · ${feed.label}`,
-    feedUrl: googleNewsFeed(feed.query),
+    feedUrl: googleNewsFeed(cityNewsQuery(feed.label)),
     kind: "google_news" as const,
     siteUrl: "https://news.google.com/",
     defaultSubtopicId: "local-news-city",
     region: feed.slug,
+    itemLimit: 20,
   })),
   {
     id: "google-india",

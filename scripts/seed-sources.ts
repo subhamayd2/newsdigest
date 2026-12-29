@@ -89,6 +89,12 @@ function validateSeed() {
     if (source.region !== undefined && !isLocalRegion(source.region)) {
       throw new Error(`Unknown region "${source.region}" for "${source.id}".`);
     }
+    if (
+      source.itemLimit !== undefined &&
+      (!Number.isInteger(source.itemLimit) || source.itemLimit < 1 || source.itemLimit > 50)
+    ) {
+      throw new Error(`Invalid itemLimit for "${source.id}".`);
+    }
 
     const topicId = topicBySubtopic.get(source.defaultSubtopicId);
     if (!topicId) {
@@ -178,6 +184,7 @@ async function main() {
       defaultSubtopicId: source.defaultSubtopicId,
       ...(source.region !== undefined ? { region: source.region } : {}),
       ...(source.maxAgeHours !== undefined ? { maxAgeHours: source.maxAgeHours } : {}),
+      ...(source.itemLimit !== undefined ? { itemLimit: source.itemLimit } : {}),
     };
     const exists = await rowExists(tables, ids.databaseId, ids.collections.sources, source.id);
 

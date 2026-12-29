@@ -192,6 +192,13 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         min: 1,
         description: "Optional per-source freshness override in hours.",
       },
+      {
+        key: "itemLimit",
+        type: "integer",
+        required: false,
+        min: 1,
+        description: "Optional per-source candidates-per-run override.",
+      },
     ],
     indexes: [
       {
