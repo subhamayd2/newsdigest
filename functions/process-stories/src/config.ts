@@ -77,7 +77,7 @@ export function resolveProcessConfig(
     llmBaseUrl: env.LLM_BASE_URL?.trim() || "https://openrouter.ai/api/v1",
     llmTimeoutMs: integer(env.LLM_TIMEOUT_MS, 60_000, 5_000, 180_000),
     llmMaxOutputTokens: integer(env.LLM_MAX_OUTPUT_TOKENS, 1_200, 200, 8_000),
-    batchSize: integer(env.PROCESS_BATCH_SIZE, 5, 1, 50),
+    batchSize: integer(env.PROCESS_BATCH_SIZE, 5, 1, 200),
     concurrency: integer(env.PROCESS_CONCURRENCY, 2, 1, 5),
     maxAttempts: integer(env.MAX_ATTEMPTS, 5, 1, 10),
     confidenceThreshold: float(env.CLASSIFY_CONFIDENCE_THRESHOLD, 0.6, 0, 1),
