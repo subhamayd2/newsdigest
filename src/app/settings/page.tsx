@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { ArrowLeft } from "lucide-react";
+import Link from "next/link";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { SignOutButton } from "@/components/layout/sign-out-button";
 import { TopicPicker } from "@/components/topics/topic-picker";
+import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
+import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = {
   title: "Settings",
@@ -23,6 +27,16 @@ export default async function SettingsPage() {
 
         <div className="grid gap-10 py-8 lg:grid-cols-[minmax(0,0.72fr)_minmax(0,1.28fr)] lg:gap-14 lg:py-12">
           <div className="lg:sticky lg:top-10 lg:self-start">
+            <Link
+              href="/"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "mb-6 h-9 rounded-lg px-3.5",
+              )}
+            >
+              <ArrowLeft aria-hidden="true" />
+              Back to feed
+            </Link>
             <p className="text-sm font-medium text-muted-foreground">Your daily edition</p>
             <h1 className="mt-4 font-display text-4xl leading-[1.05] font-medium text-balance sm:text-5xl sm:tracking-[-0.02em]">
               Your topics
