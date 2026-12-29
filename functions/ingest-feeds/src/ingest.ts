@@ -336,7 +336,7 @@ async function ensureReaderLocalSources(
 
     const rowId = localSourceRowId(region);
     const name = `Google News · Local · ${label}`.slice(0, 120);
-    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${label} local news`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${label} news`)}&hl=en-IN&gl=IN&ceid=IN:en`;
     const sourceData = {
       name,
       feedUrl,

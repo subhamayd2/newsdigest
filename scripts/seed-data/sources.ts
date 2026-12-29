@@ -18,14 +18,14 @@ function googleNewsFeed(query: string): string {
 const HACKER_NEWS_SITE = "https://news.ycombinator.com/";
 
 const LOCAL_CITY_FEEDS = [
-  { slug: "bengaluru", label: "Bengaluru", query: "Bengaluru local news" },
-  { slug: "delhi", label: "Delhi NCR", query: "Delhi NCR local news" },
-  { slug: "mumbai", label: "Mumbai", query: "Mumbai local news" },
-  { slug: "chennai", label: "Chennai", query: "Chennai local news" },
-  { slug: "kolkata", label: "Kolkata", query: "Kolkata local news" },
-  { slug: "hyderabad", label: "Hyderabad", query: "Hyderabad local news" },
-  { slug: "pune", label: "Pune", query: "Pune local news" },
-  { slug: "ahmedabad", label: "Ahmedabad", query: "Ahmedabad local news" },
+  { slug: "bengaluru", label: "Bengaluru", query: "Bengaluru news" },
+  { slug: "delhi", label: "Delhi NCR", query: "Delhi NCR news" },
+  { slug: "mumbai", label: "Mumbai", query: "Mumbai news" },
+  { slug: "chennai", label: "Chennai", query: "Chennai news" },
+  { slug: "kolkata", label: "Kolkata", query: "Kolkata news" },
+  { slug: "hyderabad", label: "Hyderabad", query: "Hyderabad news" },
+  { slug: "pune", label: "Pune", query: "Pune news" },
+  { slug: "ahmedabad", label: "Ahmedabad", query: "Ahmedabad news" },
 ] as const;
 
 /**
