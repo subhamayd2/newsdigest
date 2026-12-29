@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 
 import { DigestPreviewCard } from "@/components/digest/digest-preview-card";
@@ -21,6 +22,16 @@ export function ComingSoonPage({
 
         <section className="grid flex-1 items-center gap-12 py-10 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-16 lg:py-16">
           <div className="max-w-xl">
+            <Link
+              href="/"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "sm" }),
+                "mb-6 h-9 rounded-lg px-3.5",
+              )}
+            >
+              <ArrowLeft aria-hidden="true" />
+              Back to feed
+            </Link>
             <p className="text-sm font-medium text-muted-foreground">{label}</p>
             <h1 className="mt-4 font-display text-4xl leading-[1.05] font-medium text-balance sm:text-5xl sm:tracking-[-0.02em]">
               {title}
@@ -28,12 +39,6 @@ export function ComingSoonPage({
             <p className="mt-5 max-w-[40ch] text-base leading-relaxed text-muted-foreground">
               {description}
             </p>
-            <Link
-              href="/"
-              className={cn(buttonVariants({ variant: "outline" }), "mt-8 h-11 rounded-lg px-5")}
-            >
-              Back to home
-            </Link>
           </div>
 
           <div className="flex w-full justify-center lg:justify-end">
