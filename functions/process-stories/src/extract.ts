@@ -1,0 +1,288 @@
+import { createHash } from "node:crypto";
+
+import { Readability } from "@mozilla/readability";
+import { JSDOM } from "jsdom";
+import robotsParser from "robots-parser";
+
+import { StoryError } from "./errors.js";
+
+export const MIN_CONTENT_CHARS = 300;
+
+type RobotsRule = ReturnType<typeof robotsParser>;
+
+export type ExtractableStory = {
+  url: string;
+  rawExcerpt?: string | null;
+  imageUrl?: string | null;
+};
+
+export type ExtractionResult = {
+  text: string;
+  contentHash: string;
+  imageUrl?: string;
+  source: "article" | "excerpt";
+};
+
+export type ArticleExtractorOptions = {
+  fetchImpl?: typeof fetch;
+  timeoutMs: number;
+  userAgent: string;
+  minContentChars?: number;
+};
+
+export function normalizeExtractedText(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
+}
+
+function hashText(text: string): string {
+  return createHash("sha256").update(text).digest("hex");
+}
+
+function normalizeHttpUrl(raw: string | null | undefined, base?: string): string | undefined {
+  if (!raw) {
+    return undefined;
+  }
+
+  try {
+    const url = base ? new URL(raw, base) : new URL(raw);
+
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return undefined;
+    }
+
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
+function extractOgImage(document: Document, baseUrl: string): string | undefined {
+  const selectors = [
+    'meta[property="og:image"]',
+    'meta[name="og:image"]',
+    'meta[name="twitter:image"]',
+    'meta[property="twitter:image"]',
+  ];
+
+  for (const selector of selectors) {
+    const content = document.querySelector(selector)?.getAttribute("content");
+    const imageUrl = normalizeHttpUrl(content, baseUrl);
+
+    if (imageUrl) {
+      return imageUrl;
+    }
+  }
+
+  return undefined;
+}
+
+export function extractReadableContent(
+  html: string,
+  url: string,
+): { text: string; imageUrl?: string } {
+  try {
+    const dom = new JSDOM(html, { url });
+    const document = dom.window.document;
+    const imageUrl = extractOgImage(document, url);
+    const article = new Readability(document).parse();
+
+    return {
+      text: normalizeExtractedText(article?.textContent ?? ""),
+      ...(imageUrl ? { imageUrl } : {}),
+    };
+  } catch {
+    return { text: "" };
+  }
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+}
+
+export class ArticleExtractor {
+  private readonly fetchImpl: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly userAgent: string;
+  private readonly minContentChars: number;
+  private readonly robotsCache = new Map<string, Promise<RobotsRule | null>>();
+
+  constructor(options: ArticleExtractorOptions) {
+    this.fetchImpl = options.fetchImpl ?? fetch;
+    this.timeoutMs = options.timeoutMs;
+    this.userAgent = options.userAgent;
+    this.minContentChars = options.minContentChars ?? MIN_CONTENT_CHARS;
+  }
+
+  private async loadRobots(origin: string): Promise<RobotsRule | null> {
+    try {
+      const response = await this.fetchImpl(`${origin}/robots.txt`, {
+        method: "GET",
+        redirect: "follow",
+        headers: { "user-agent": this.userAgent },
+        signal: AbortSignal.timeout(Math.min(this.timeoutMs, 5_000)),
+      });
+
+      if (!response.ok) {
+        return null;
+      }
+
+      const text = await response.text();
+      return robotsParser(`${origin}/robots.txt`, text);
+    } catch {
+      return null;
+    }
+  }
+
+  private async isAllowed(rawUrl: string): Promise<boolean> {
+    try {
+      const url = new URL(rawUrl);
+      const origin = url.origin;
+      let rules = this.robotsCache.get(origin);
+
+      if (!rules) {
+        rules = this.loadRobots(origin);
+        this.robotsCache.set(origin, rules);
+      }
+
+      const parsed = await rules;
+
+      if (!parsed) {
+        return true;
+      }
+
+      const userAgentToken = this.userAgent.split("/")[0].split(/\s+/)[0] || "*";
+      return parsed.isAllowed(url.toString(), userAgentToken) !== false;
+    } catch {
+      return true;
+    }
+  }
+
+  private fallbackResult(text: string, imageUrl: string | null | undefined): ExtractionResult {
+    const normalizedImage = normalizeHttpUrl(imageUrl);
+
+    return {
+      text,
+      contentHash: hashText(text),
+      ...(normalizedImage ? { imageUrl: normalizedImage } : {}),
+      source: "excerpt",
+    };
+  }
+
+  async extract(story: ExtractableStory): Promise<ExtractionResult> {
+    const normalizedExcerpt = normalizeExtractedText(story.rawExcerpt ?? "");
+    const fallback =
+      normalizedExcerpt.length >= this.minContentChars
+        ? this.fallbackResult(normalizedExcerpt, story.imageUrl)
+        : null;
+
+    if (!normalizeHttpUrl(story.url)) {
+      if (fallback) {
+        return fallback;
+      }
+
+      throw new StoryError("invalid_url", { permanent: true });
+    }
+
+    const allowed = await this.isAllowed(story.url);
+
+    if (!allowed) {
+      if (fallback) {
+        return fallback;
+      }
+
+      throw new StoryError("robots_disallowed", { permanent: true });
+    }
+
+    let response: Response;
+
+    try {
+      response = await this.fetchImpl(story.url, {
+        method: "GET",
+        redirect: "follow",
+        headers: {
+          "user-agent": this.userAgent,
+          accept: "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5",
+        },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+    } catch (error) {
+      if (fallback) {
+        return fallback;
+      }
+
+      throw new StoryError(isTimeout(error) ? "article_timeout" : "article_fetch_failed", {
+        permanent: false,
+      });
+    }
+
+    if (!response.ok) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Best-effort cleanup; the status still decides the outcome.
+      }
+
+      if (fallback) {
+        return fallback;
+      }
+
+      const permanent =
+        response.status >= 400 &&
+        response.status < 500 &&
+        response.status !== 408 &&
+        response.status !== 425 &&
+        response.status !== 429;
+
+      throw new StoryError(permanent ? "article_unavailable" : "article_fetch_failed", {
+        permanent,
+      });
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+
+    if (contentType && !/html/i.test(contentType)) {
+      try {
+        await response.body?.cancel();
+      } catch {
+        // Best-effort cleanup.
+      }
+
+      if (fallback) {
+        return fallback;
+      }
+
+      throw new StoryError("insufficient_content", { permanent: true });
+    }
+
+    let html: string;
+
+    try {
+      html = await response.text();
+    } catch {
+      if (fallback) {
+        return fallback;
+      }
+
+      throw new StoryError("article_fetch_failed", { permanent: false });
+    }
+
+    const extracted = extractReadableContent(html, response.url || story.url);
+
+    if (extracted.text.length >= this.minContentChars) {
+      const imageUrl = extracted.imageUrl ?? normalizeHttpUrl(story.imageUrl);
+
+      return {
+        text: extracted.text,
+        contentHash: hashText(extracted.text),
+        ...(imageUrl ? { imageUrl } : {}),
+        source: "article",
+      };
+    }
+
+    if (fallback) {
+      return fallback;
+    }
+
+    throw new StoryError("insufficient_content", { permanent: true });
+  }
+}

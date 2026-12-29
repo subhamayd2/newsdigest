@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Atom</title>
+  <link href="https://example.org/" rel="alternate" />
+  <link href="https://example.org/feed.xml" rel="self" />
+  <entry>
+    <title>Atom entry with image</title>
+    <link rel="self" href="https://example.org/entries/1" />
+    <link rel="alternate" href="https://example.org/atom-story?utm_medium=feed" />
+    <published>2026-01-15T09:00:00Z</published>
+    <updated>2026-01-15T09:30:00Z</updated>
+    <content type="html"><![CDATA[<p>Atom summary &#8212; here.</p><img src="https://example.org/atom.jpg">]]></content>
+  </entry>
+  <entry>
+    <title>Atom entry without image</title>
+    <link rel="alternate" href="https://example.org/plain" />
+    <updated>2026-01-15T08:00:00Z</updated>
+    <summary>Plain summary text.</summary>
+  </entry>
+</feed>

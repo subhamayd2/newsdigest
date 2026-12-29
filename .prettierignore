@@ -1,0 +1,10 @@
+.next
+node_modules
+.cache
+coverage
+package-lock.json
+PLAN.md
+AGENTS.md
+next-env.d.ts
+public
+src/components/ui

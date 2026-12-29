@@ -1,0 +1,54 @@
+{
+  "hits": [
+    {
+      "objectID": "1",
+      "title": "BBC reports on the new battery plant",
+      "url": "https://www.bbc.com/news/articles/abc?utm_source=hn&id=7#frag",
+      "created_at": "2026-01-15T10:00:00.000Z",
+      "points": 188,
+      "_tags": ["story"]
+    },
+    {
+      "objectID": "2",
+      "title": "Ask HN: How do you structure a small team?",
+      "url": null,
+      "created_at": "2026-01-15T09:00:00.000Z",
+      "points": 150,
+      "_tags": ["story", "ask_hn"]
+    },
+    {
+      "objectID": "3",
+      "title": "Old Hacker News story",
+      "url": "https://example.com/old",
+      "created_at": "2026-01-12T09:00:00.000Z",
+      "points": 200,
+      "_tags": ["story"]
+    },
+    {
+      "objectID": "4",
+      "url": "https://example.com/no-title",
+      "created_at": "2026-01-15T08:00:00.000Z",
+      "points": 90,
+      "_tags": ["story"]
+    },
+    {
+      "objectID": "5",
+      "title": "Unsafe link",
+      "url": "javascript:alert(1)",
+      "created_at": "2026-01-15T08:00:00.000Z",
+      "points": 100,
+      "_tags": ["story"]
+    },
+    {
+      "objectID": "6",
+      "title": "Guardian report on trade",
+      "url": "https://www.theguardian.com/world/story?utm_campaign=hn",
+      "created_at": "2026-01-15T07:00:00.000Z",
+      "points": 250,
+      "_tags": ["story"]
+    }
+  ],
+  "nbHits": 6,
+  "page": 0,
+  "hitsPerPage": 20
+}

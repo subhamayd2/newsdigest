@@ -1,0 +1,133 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-fraunces);
+  --font-heading: var(--font-fraunces);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-paper-foreground: var(--paper-foreground);
+  --color-ember: var(--ember);
+  --color-ember-foreground: var(--ember-foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * News Digest tokens — a night editor's desk: warm black ink, newsprint paper,
+ * one ember-red editing mark. Dark-only for v1. See DESIGN_SYSTEM.md.
+ */
+:root {
+  color-scheme: dark;
+
+  --background: #0d0c0b;
+  --foreground: #f3ede2;
+
+  --paper: #f3ede2;
+  --paper-foreground: #17120e;
+  --ember: #ff5a36;
+  --ember-foreground: #1a0b06;
+
+  --card: #151311;
+  --card-foreground: #f3ede2;
+  --popover: #191614;
+  --popover-foreground: #f3ede2;
+
+  --primary: var(--paper);
+  --primary-foreground: var(--paper-foreground);
+  --secondary: #201d19;
+  --secondary-foreground: #f3ede2;
+  --muted: #1a1714;
+  --muted-foreground: #a39b90;
+  --accent: #26221d;
+  --accent-foreground: #f3ede2;
+
+  --destructive: #f08a7a;
+  --success: #82c9a0;
+  --warning: #d9b26a;
+
+  --border: rgba(243, 237, 226, 0.1);
+  --input: rgba(243, 237, 226, 0.14);
+  --ring: #f3ede2;
+
+  --chart-1: #f3ede2;
+  --chart-2: #ff5a36;
+  --chart-3: #a39b90;
+  --chart-4: #6f675d;
+  --chart-5: #443f38;
+
+  --radius: 0.5625rem;
+
+  --sidebar: #0f0e0c;
+  --sidebar-foreground: #f3ede2;
+  --sidebar-primary: #f3ede2;
+  --sidebar-primary-foreground: #17120e;
+  --sidebar-accent: #201d19;
+  --sidebar-accent-foreground: #f3ede2;
+  --sidebar-border: rgba(243, 237, 226, 0.1);
+  --sidebar-ring: #f3ede2;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply bg-background font-sans text-foreground;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--ember);
+    color: var(--ember-foreground);
+  }
+}

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Google News - Technology</title>
+    <link>https://news.google.com/</link>
+    <item>
+      <title>Publisher story one - Example News</title>
+      <link>https://news.google.com/rss/articles/abc123?oc=5</link>
+      <guid isPermaLink="false">abc123</guid>
+      <pubDate>Thu, 15 Jan 2026 10:00:00 GMT</pubDate>
+      <description><![CDATA[<a href="https://news.google.com/rss/articles/abc123?oc=5">Publisher story one</a>&nbsp;&nbsp;<font color="#6f6f6f">Example News</font>]]></description>
+      <source url="https://example.com">Example News</source>
+    </item>
+    <item>
+      <title>Story without source element</title>
+      <link>https://news.google.com/rss/articles/def456?oc=5</link>
+      <guid isPermaLink="false">def456</guid>
+      <pubDate>Thu, 15 Jan 2026 10:30:00 GMT</pubDate>
+      <description>Summary for the second story.</description>
+    </item>
+    <item>
+      <title>Old Google story</title>
+      <link>https://news.google.com/rss/articles/old789?oc=5</link>
+      <pubDate>Mon, 12 Jan 2026 10:00:00 GMT</pubDate>
+      <description>Old.</description>
+      <source url="https://example.com">Example News</source>
+    </item>
+  </channel>
+</rss>

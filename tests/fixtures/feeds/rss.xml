@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Example Feed</title>
+    <link>https://example.com/</link>
+    <description>Example feed</description>
+    <item>
+      <title>Example &amp; first story</title>
+      <link>https://Example.com/story/?utm_source=feed&amp;fbclid=abc&amp;id=1#frag</link>
+      <description><![CDATA[<p>Some <b>bold</b> text &#8217; here &amp; there.</p><img src="https://example.com/inline.jpg">]]></description>
+      <pubDate>Thu, 15 Jan 2026 10:00:00 GMT</pubDate>
+      <enclosure url="https://example.com/enclosure.jpg" type="image/jpeg" />
+      <source url="https://example.com">Example News</source>
+    </item>
+    <item>
+      <title>Story with media content</title>
+      <link>https://example.com/media</link>
+      <description>No image in the description.</description>
+      <pubDate>Thu, 15 Jan 2026 09:00:00 GMT</pubDate>
+      <media:content url="https://example.com/media-small.jpg" width="320" />
+      <media:content url="https://example.com/media-large.jpg" width="1200" />
+    </item>
+    <item>
+      <title>Story with inline image</title>
+      <link>https://example.com/inline</link>
+      <description><![CDATA[<p>Inline image story.</p><img data-x="1" src="https://example.com/og.png">]]></description>
+      <pubDate>Thu, 15 Jan 2026 11:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Old story</title>
+      <link>https://example.com/old</link>
+      <description>Old.</description>
+      <pubDate>Mon, 12 Jan 2026 10:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <link>https://example.com/missing-title</link>
+      <description>No title.</description>
+      <pubDate>Thu, 15 Jan 2026 11:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <title>Missing link</title>
+      <description>No link.</description>
+      <pubDate>Thu, 15 Jan 2026 11:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,137 @@
+"use server";
+
+import { Permission, Role, TablesDB } from "node-appwrite";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { getCurrentUser, getServerAuthHelpers } from "@/lib/appwrite/auth-server";
+import { getAppwriteIds } from "@/lib/appwrite/server";
+import {
+  normalizeSelection,
+  SELECTION_ERRORS,
+  type NormalizedSelection,
+} from "@/lib/preferences/selection";
+import { getTaxonomy } from "@/lib/taxonomy/queries";
+
+export type SavePreferencesInput = {
+  topicIds: string[];
+  subtopicIds: string[];
+};
+
+export type SavePreferencesResult = { ok: true } | { ok: false; error: string };
+
+const selectionSchema = z.object({
+  topicIds: z.array(z.string().trim().min(1).max(36)).max(50),
+  subtopicIds: z.array(z.string().trim().min(1).max(36)).max(150),
+});
+
+function isNotFoundError(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === 404
+  );
+}
+
+export async function savePreferences(input: SavePreferencesInput): Promise<SavePreferencesResult> {
+  const parsed = selectionSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, error: SELECTION_ERRORS.invalid };
+  }
+
+  try {
+    const user = await getCurrentUser();
+
+    if (!user) {
+      return {
+        ok: false,
+        error: "Your session has expired. Sign in again to save your topics.",
+      };
+    }
+
+    const catalog = await getTaxonomy();
+    const normalized = normalizeSelection(parsed.data, catalog);
+
+    if (!normalized.ok) {
+      return { ok: false, error: normalized.error };
+    }
+
+    const session = await getServerAuthHelpers().createSessionClient();
+
+    if (!session) {
+      return {
+        ok: false,
+        error: "Your session has expired. Sign in again to save your topics.",
+      };
+    }
+
+    const selection: NormalizedSelection = normalized.selection;
+    const tables = new TablesDB(session.client);
+    const ids = getAppwriteIds();
+    const rowId = user.$id;
+    const now = new Date().toISOString();
+    let existing: unknown = null;
+
+    try {
+      existing = await tables.getRow({
+        databaseId: ids.databaseId,
+        tableId: ids.collections.preferences,
+        rowId,
+      });
+    } catch (error) {
+      if (!isNotFoundError(error)) {
+        throw error;
+      }
+    }
+
+    const existingCompletedAt =
+      typeof existing === "object" &&
+      existing !== null &&
+      "onboardingCompletedAt" in existing &&
+      typeof (existing as { onboardingCompletedAt?: unknown }).onboardingCompletedAt === "string"
+        ? (existing as { onboardingCompletedAt: string }).onboardingCompletedAt
+        : now;
+
+    const data = {
+      topicIds: selection.topicIds,
+      subtopicIds: selection.subtopicIds,
+      onboardingCompletedAt: existingCompletedAt,
+      updatedAt: now,
+    };
+
+    if (existing) {
+      await tables.updateRow({
+        databaseId: ids.databaseId,
+        tableId: ids.collections.preferences,
+        rowId,
+        data,
+      });
+    } else {
+      await tables.createRow({
+        databaseId: ids.databaseId,
+        tableId: ids.collections.preferences,
+        rowId,
+        data,
+        permissions: [
+          Permission.read(Role.user(user.$id)),
+          Permission.update(Role.user(user.$id)),
+          Permission.delete(Role.user(user.$id)),
+        ],
+      });
+    }
+
+    revalidatePath("/onboarding");
+    revalidatePath("/settings");
+    revalidatePath("/");
+
+    return { ok: true };
+  } catch (error) {
+    console.error(
+      "Failed to save topic preferences:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return { ok: false, error: "We couldn't save your topics. Try again." };
+  }
+}
