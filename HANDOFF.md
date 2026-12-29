@@ -87,7 +87,7 @@
 - Added `scripts/resolve-google-stories.ts` / `npm run resolve:google` (`--dry-run` supported) to rewrite existing Google News story rows to publisher URLs and requeue them as `pending`.
 - Backfill run against Appwrite: 242 Google News rows (120 failed, 122 pending), 242 resolved, 231 updated with 0 errors. The remaining 11 are duplicates (4 within the batch, 7 already present as publisher stories) and were left untouched.
 - Test suite is now **44 passing tests**.
-- **Deployment pending:** the deployed `ingest-feeds` Function still runs the old code until it is redeployed with this change (Console or Appwrite MCP inline bundle, as before). The backfill already requeued 231 stories for the worker; the old deployed ingester will keep inserting Google News candidates until redeployed.
+- **Deployed 2026-12-30:** `ingest-feeds` now runs deployment `6b33fe39810252849647` (prebuilt esbuild bundle, ready/active). Smoke test on `google-local-news`: 13 considered, 8 Google links resolved, 0 unresolved, 0 errors.
 
 ## 2. Issues we had and their solutions
 
