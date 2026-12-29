@@ -15,6 +15,7 @@ export type ClassificationOutcome = {
   subtopicId: string;
   classificationSource: "llm" | "source_default";
   usage: ReturnType<typeof emptyUsage>;
+  classificationConfidence?: number;
 };
 
 type ClassificationArgs = {
@@ -82,6 +83,7 @@ export async function classifyStory(args: ClassificationArgs): Promise<Classific
             subtopicId: validated.value.subtopicId,
             classificationSource: "llm",
             usage,
+            classificationConfidence: validated.value.confidence,
           };
         }
 
@@ -90,6 +92,7 @@ export async function classifyStory(args: ClassificationArgs): Promise<Classific
             ...fallback,
             classificationSource: "source_default",
             usage,
+            classificationConfidence: validated.value.confidence,
           };
         }
 
@@ -180,6 +183,7 @@ ${neutralizeDelimiter(args.content)}
       subtopicId: chosen.id,
       classificationSource: "llm",
       usage: result.usage,
+      classificationConfidence: result.confidence,
     };
   }
 
@@ -188,6 +192,7 @@ ${neutralizeDelimiter(args.content)}
       ...fallback,
       classificationSource: "source_default",
       usage: result.usage,
+      classificationConfidence: result.confidence,
     };
   }
 

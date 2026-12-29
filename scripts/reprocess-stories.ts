@@ -86,6 +86,7 @@ function resetData(nowIso: string): Record<string, unknown> {
     subtopicId: null,
     summarySource: null,
     classificationSource: null,
+    classificationConfidence: null,
     llmModel: null,
     promptVersion: null,
     contentHash: null,

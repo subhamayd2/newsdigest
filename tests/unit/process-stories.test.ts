@@ -850,6 +850,8 @@ test("processes a pending story end to end with retries and stale locks", async 
   assert.equal(state.stories[0].promptVersion, PROMPT_VERSION);
   assert.equal(state.stories[0].summarySource, "llm");
   assert.equal(state.stories[0].classificationSource, "llm");
+  assert.equal(state.stories[0].classificationConfidence, 0.92);
+  assert.equal(summary.stories[0].classificationConfidence, 0.92);
   assert.equal(state.stories[0].topicId, "technology");
   assert.equal(state.stories[0].subtopicId, "technology-ai");
   assert.equal(state.stories[0].llmInputTokens, 300);
@@ -1187,6 +1189,7 @@ test("classifies with Jev and falls back on low confidence or an invalid choice"
     jev: makeJev("technology-ai", 0.9),
   });
   assert.equal(accepted.classificationSource, "llm");
+  assert.equal(accepted.classificationConfidence, 0.9);
   assert.equal(accepted.topicId, "technology");
   assert.equal(accepted.subtopicId, "technology-ai");
   assert.deepEqual(accepted.usage, { inputTokens: 500, outputTokens: 0 });
@@ -1200,6 +1203,7 @@ test("classifies with Jev and falls back on low confidence or an invalid choice"
     jev: makeJev("technology-ai", 0.2),
   });
   assert.equal(low.classificationSource, "source_default");
+  assert.equal(low.classificationConfidence, 0.2);
   assert.equal(low.subtopicId, "technology-ai");
 
   const invalid = await classifyStoryWithJev({
@@ -1207,6 +1211,7 @@ test("classifies with Jev and falls back on low confidence or an invalid choice"
     jev: makeJev("not-a-subtopic", 0.99),
   });
   assert.equal(invalid.classificationSource, "source_default");
+  assert.equal(invalid.classificationConfidence, 0.99);
 
   await assert.rejects(
     () =>

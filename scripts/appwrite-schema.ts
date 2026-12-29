@@ -26,6 +26,15 @@ export type ColumnSpec =
     }
   | {
       key: string;
+      type: "double";
+      required: boolean;
+      min?: number;
+      max?: number;
+      array?: boolean;
+      description?: string;
+    }
+  | {
+      key: string;
       type: "boolean";
       required: boolean;
       array?: boolean;
@@ -241,6 +250,14 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         type: "enum",
         elements: ["llm", "source_default"],
         required: false,
+      },
+      {
+        key: "classificationConfidence",
+        type: "double",
+        required: false,
+        min: 0,
+        max: 1,
+        description: "Jev classification confidence (0-1) returned for the story.",
       },
       { key: "llmModel", type: "string", size: 80, required: false },
       { key: "promptVersion", type: "string", size: 20, required: false },

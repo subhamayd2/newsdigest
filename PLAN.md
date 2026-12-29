@@ -234,6 +234,7 @@ Appwrite Databases, database `news_digest` (IDs via env). Note for newer Appwrit
 | subtopicId | string(36) | no | Required when ready |
 | summarySource | string(20) | no | `llm` (optionally `excerpt` if a fallback mode is added) |
 | classificationSource | string(20) | no | `llm` or `source_default` |
+| classificationConfidence | double | no | Jev classification confidence (0–1) |
 | llmModel | string(80) | no | Model used |
 | promptVersion | string(20) | no | Chain/prompt version for reprocessing |
 | contentHash | string(64) | no | Hash of extracted content used |

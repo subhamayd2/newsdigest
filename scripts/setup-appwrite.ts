@@ -241,6 +241,14 @@ async function createColumn(
         array: column.array ?? false,
       });
       break;
+    case "double":
+      await tables.createFloatColumn({
+        ...common,
+        min: column.min ?? null,
+        max: column.max ?? null,
+        array: column.array ?? false,
+      });
+      break;
     case "boolean":
       await tables.createBooleanColumn({ ...common, array: column.array ?? false });
       break;

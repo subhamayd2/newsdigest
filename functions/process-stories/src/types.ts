@@ -65,6 +65,7 @@ export type StoryRow = {
   subtopicId?: string | null;
   summarySource?: string | null;
   classificationSource?: string | null;
+  classificationConfidence?: number | null;
   llmModel?: string | null;
   promptVersion?: string | null;
   contentHash?: string | null;

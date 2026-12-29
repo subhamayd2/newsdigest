@@ -67,6 +67,7 @@ export type StoryResult = {
   outputTokens: number;
   contentSource?: "article" | "excerpt";
   classificationSource?: "llm" | "source_default";
+  classificationConfidence?: number;
   durationMs: number;
 };
 
@@ -305,6 +306,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
   let classificationUsage = emptyUsage();
   let contentSource: "article" | "excerpt" | undefined;
   let classificationSource: "llm" | "source_default" | undefined;
+  let classificationConfidence: number | undefined;
   let contentHash: string | undefined;
 
   const baseResult = (): Omit<StoryResult, "outcome" | "stage" | "attempts"> => ({
@@ -318,6 +320,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
     outputTokens: usage.outputTokens,
     ...(contentSource ? { contentSource } : {}),
     ...(classificationSource ? { classificationSource } : {}),
+    ...(classificationConfidence !== undefined ? { classificationConfidence } : {}),
     durationMs: Date.now() - startedAt,
   });
 
@@ -399,6 +402,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
     usage = addUsage(usage, classification.usage);
     classificationUsage = classification.usage;
     classificationSource = classification.classificationSource;
+    classificationConfidence = classification.classificationConfidence;
 
     stage = "summarize";
     const topicName =
@@ -434,6 +438,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
         subtopicId: classification.subtopicId,
         summarySource: "llm",
         classificationSource: classification.classificationSource,
+        ...(classificationConfidence !== undefined ? { classificationConfidence } : {}),
         llmModel: config.llmModel,
         promptVersion: PROMPT_VERSION,
         contentHash,
