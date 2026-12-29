@@ -107,6 +107,7 @@ function StoryBackground({ story, priority }: { story: FeedStory; priority: bool
       loading={priority ? "eager" : "lazy"}
       fetchPriority={priority ? "high" : "auto"}
       decoding="async"
+      draggable={false}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className="absolute inset-0 size-full object-cover"

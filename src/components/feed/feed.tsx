@@ -1,7 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { StoryCard } from "@/components/feed/story-card";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -151,9 +157,20 @@ export function Feed({
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const [pull, setPull] = useState(0);
   const [refreshState, setRefreshState] = useState<RefreshState>("idle");
+  const [dragging, setDragging] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startY: number;
+    startScrollTop: number;
+    startIndex: number;
+    lastY: number;
+    lastTime: number;
+    velocity: number;
+    active: boolean;
+  } | null>(null);
 
   const loadMore = useCallback(async () => {
     if (!nextCursor || loadingRef.current) {
@@ -215,6 +232,121 @@ export function Feed({
     },
     [stories.length],
   );
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.pointerType !== "mouse" || event.button !== 0) {
+      return;
+    }
+
+    const target = event.target as Element | null;
+
+    if (target?.closest("a, button, input, textarea, select, [contenteditable='true']")) {
+      return;
+    }
+
+    const scroller = scrollRef.current;
+
+    if (!scroller) {
+      return;
+    }
+
+    const cardHeight = scroller.clientHeight;
+
+    if (cardHeight <= 0) {
+      return;
+    }
+
+    const now = performance.now();
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      startScrollTop: scroller.scrollTop,
+      startIndex: Math.round(scroller.scrollTop / cardHeight),
+      lastY: event.clientY,
+      lastTime: now,
+      velocity: 0,
+      active: false,
+    };
+
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Pointer capture is best-effort.
+    }
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    const scroller = scrollRef.current;
+
+    if (!drag || !scroller || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const deltaY = event.clientY - drag.startY;
+
+    if (!drag.active) {
+      if (Math.abs(deltaY) < 6) {
+        return;
+      }
+
+      drag.active = true;
+      setDragging(true);
+      scroller.style.scrollSnapType = "none";
+      scroller.style.userSelect = "none";
+    }
+
+    event.preventDefault();
+    const now = performance.now();
+    const elapsed = Math.max(1, now - drag.lastTime);
+    drag.velocity = (event.clientY - drag.lastY) / elapsed;
+    drag.lastY = event.clientY;
+    drag.lastTime = now;
+    scroller.scrollTop = drag.startScrollTop - deltaY;
+  }
+
+  function finishDrag(event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) {
+    const drag = dragRef.current;
+    const scroller = scrollRef.current;
+
+    if (!drag || !scroller || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    dragRef.current = null;
+
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Pointer capture is best-effort.
+    }
+
+    if (!drag.active) {
+      return;
+    }
+
+    setDragging(false);
+    scroller.style.scrollSnapType = "";
+    scroller.style.userSelect = "";
+
+    const cardHeight = scroller.clientHeight || 1;
+    const totalDelta = drag.startY - event.clientY;
+    const far = Math.abs(totalDelta) >= Math.min(72, cardHeight * 0.2);
+    const fast = Math.abs(drag.velocity) >= 0.45 && Math.abs(totalDelta) >= 16;
+    const direction = !cancelled && (far || fast) ? (totalDelta > 0 ? 1 : -1) : 0;
+    const targetIndex = Math.min(
+      Math.max(stories.length - 1, 0),
+      Math.max(0, drag.startIndex + direction),
+    );
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    scroller.scrollTo({
+      top: targetIndex * cardHeight,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }
 
   const refreshFeed = useCallback(async () => {
     setRefreshState("refreshing");
@@ -464,7 +596,14 @@ export function Feed({
         ref={scrollRef}
         tabIndex={0}
         aria-label="News feed"
-        className="h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(event) => finishDrag(event, false)}
+        onPointerCancel={(event) => finishDrag(event, true)}
+        className={cn(
+          "h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden",
+          dragging ? "cursor-grabbing select-none" : "cursor-grab",
+        )}
       >
         {stories.length === 0 ? (
           <EmptyState view={view} onViewChange={onViewChange} />
