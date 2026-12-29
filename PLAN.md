@@ -1,6 +1,6 @@
 # News Digest — Phase 1 Plan (Revision 9)
 
-**Status:** Active implementation — M0–M5 complete (M5 manual device QA pending); M6 next (see [HANDOFF.md](./HANDOFF.md))
+**Status:** Active implementation — M0–M5 complete (M5 manual device QA pending); M6 next; M8 (scale & caching) added (see [HANDOFF.md](./HANDOFF.md))
 **Date:** 2026-12-29
 
 **Revision 5 changes:** finalized the 15-topic list (Local News replaces Auto & Mobility) and switched ingestion to free sources — Google News RSS, Reddit RSS, and direct publisher RSS/Atom — with per-kind source adapters. OpenRouter remains the v1 LLM provider.
@@ -12,6 +12,8 @@
 **Revision 8 changes:** split the M4 chain: classification now uses `typesafe/jev-1.16` through OpenRouter's Decisions API, while summaries use `google/gemini-2.5-flash-lite`. Jev validation published 19/19 stories; classification costs about $0.00007/story, keeping the full chain near $0.00030/story.
 
 **Revision 9 changes:** recorded the current deployed state (both Functions hourly, 43 passing tests, 809 stories at the 17:23 UTC snapshot), updated milestone and testing status, and documented the unresolved Google News link issue plus M5–M7 follow-ups in the new `HANDOFF.md`.
+
+**Revision 10 changes:** added milestones/status updates for the post-M5 work (feed UX fixes, per-reader Local News region with device location/city autocomplete and on-demand multi-profile city sources, Jev classification confidence, batch size 80) and added **M8 — Scale & caching** covering request-path caching, rate limiting, prefetch reduction, CDN-cached Top Stories, and optimized For You queries/indexing.
 
 ## 1. Product summary
 
@@ -488,6 +490,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 | M5 Reels feed | Done (device QA pending) | L | For You / Top Stories feed with SSR + cursor paging, snap cards with TLDR + bullets, states, desktop/keyboard behavior |
 | M6 Saves & sharing | Next | S–M | Bookmarks, saved page, share, story page with metadata |
 | M7 Hardening & deploy | Pending | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
+| M8 Scale & caching | Pending | M | Taxonomy/Top Stories caching, rate limiting, prefetch reduction, CDN-cached Top feed, optimized For You queries/indexing |
 
 **M0 — Foundations (done)**
 - Scaffold Next.js (TS, App Router), Tailwind, shadcn/ui with dark tokens; fonts; lint/format/typecheck scripts.
@@ -546,12 +549,29 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - Smoke test on production URL; README with setup, env, taxonomy/source seeding, reprocessing, deploy, and troubleshooting.
 - **Done when:** the production feed serves real LLM-processed stories matching user preferences, auth/save/share work end to end, smoke tests pass, and the runbook is written.
 
+**M8 — Scale and caching (pending; can run before/alongside M7)**
+
+Goal: make the read path cheap and predictable before opening the app to more readers.
+
+Request-path fixes:
+- Cache the active taxonomy across requests (shared cache or TTL-cached module) instead of two Appwrite `listRows` calls per page/feed request.
+- Cache Top Stories (SSR page and `/api/feed?view=top`) with a short CDN-friendly TTL; keep For You responses strictly `private, no-store` and keyed by user/session.
+- Remove the blind double prefetch in `FeedExperience`: prefetch the other view only on hover/focus intent, after first paint/idle, or after the first explicit switch. Measure feed API requests per session before/after.
+- Add per-IP/session rate limiting to `/api/feed` (and abuse limits on auth-sensitive routes), returning `429` with `Retry-After`; guard against quota/cost blowups.
+
+Query/indexing fixes:
+- Replace the For You local-region app-side scan (up to 10 × 100-row chunks per request) with a region-aware indexed query: add a region-aware story key/index (e.g. `status` + `subtopicId` + `region` + `publishedAt`) or split regional Local News subtopics from the main query and merge deterministically with cursor paging.
+- Reduce Appwrite calls per feed request (cache taxonomy maps, parallelize independent reads, avoid redundant preference/session reads where safe).
+- Keep cursor pagination duplicate-free across filtered pages.
+
+- **Done when:** warm For You/Top feed requests hit a documented low Appwrite-read count (target ≤ 4 reads, no taxonomy re-fetch); Top Stories is served from cache/CDN without DB reads on hits; For You caching never leaks between users; a load test at a defined concurrency (e.g. 50 concurrent feed requests) shows error rate < 1% and recorded p95 latency with before/after numbers; rate limits return 429 with `Retry-After`; pagination tests cover local-region filtering with no duplicates; client prefetch request count is reduced and measured.
+
 ### Current status and open follow-ups (2026-12-29)
 
 - **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 80, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
 - **Data snapshot (17:23 UTC):** 809 stories — 71 ready (20 fixtures + 51 LLM-processed), 626 pending, 112 failed. The ready set covers 44 RSS, 7 Hacker News Algolia, and the 20 fixtures. Pending: 493 RSS, 117 Google News, 16 Hacker News. Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
 - **Validation:** the six-model summary comparison is in README; Jev 1.16 classification validation published 19/19 stories (15 direct choices, 4 source-default fallbacks).
-- **Open follow-ups:** Google News link resolution was implemented on 2026-12-30 (decode via batchexecute, skip unresolved, backfill existing rows) — redeploy `ingest-feeds` and optionally clean up 11 leftover duplicate rows; keep the hourly backlog and batch/runtime under review; confirm the Local News target region; monitor Jev confidence/fallback rate and consider recording classification model/confidence per story. M5 (reels feed) is complete; M6 (saves and sharing) is next, followed by M7.
+- **Open follow-ups:** Google News link resolution, per-reader Local News region (device location/city autocomplete with generic on-demand city sources), classification confidence storage, and batch size 80 are deployed; keep the hourly backlog and Function runtime under review; manual iOS/Android feed QA remains; M5 (reels feed) is complete; M6 (saves and sharing) is next, followed by M7 and M8 (scale & caching).
 
 ## 14. Testing and QA
 
@@ -616,4 +636,4 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 
 ## 17. Next step
 
-M0–M5 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, and the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation. Google News links are resolved during ingestion and existing rows were backfilled; `ingest-feeds` is redeployed. The next milestone is M6 (saves and sharing). Before or alongside M6: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
+M0–M5 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, and the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation. Google News links are resolved during ingestion and existing rows were backfilled; `ingest-feeds` is redeployed. The next milestone is M6 (saves and sharing), followed by M7 (hardening/deploy) and M8 (scale & caching). Before or alongside M6: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.

@@ -3,7 +3,7 @@
 **As of:** 2026-12-29 17:23 UTC (22:53 IST)
 **Repository:** [github.com/subhamayd2/newsdigest](https://github.com/subhamayd2/newsdigest) — `master` is the local and default branch
 **Appwrite project:** `6b3368560037c4ad31a5` at `https://sgp.cloud.appwrite.io/v1`, database `news_digest`
-**Current state:** M0–M5 are complete; both backend Functions are deployed; M6 (saves and sharing) is next
+**Current state:** M0–M5 are complete; both backend Functions are deployed; M6 (saves and sharing) is next; M8 (scale & caching) added to the plan
 **Models:** classification `typesafe/jev-1.16` (OpenRouter Decisions API); summaries `google/gemini-2.5-flash-lite` (OpenRouter Chat Completions)
 
 ## 1. What we have done so far
@@ -155,6 +155,7 @@
 ### Later milestones
 
 - **M7 — Hardening and deploy:** responsive/accessibility/performance QA; error boundaries; metadata/robots; production Appwrite project and Functions; production domain/hostname; deploy Next.js (planned Vercel); smoke tests; runbook; configure email/SMTP for password reset.
+- **M8 — Scale and caching:** taxonomy cache across requests; short-TTL/CDN cache for Top Stories (SSR + `/api/feed?view=top`) with personalized For You kept `private, no-store`; remove blind double prefetch in `FeedExperience`; per-IP/session rate limiting on `/api/feed` and auth-sensitive routes (429 + `Retry-After`); replace the app-side local-region 100-row scan with a region-aware indexed query/split query and deterministic cursor merge; reduce Appwrite calls per feed request; load-test baseline and before/after metrics (target ≤ 4 warm reads/request, p95 recorded at 50 concurrent requests, error rate < 1%).
 - **CI/deployment automation:** repo now lives on GitHub, but there is no CI workflow. Appwrite Function deployment is currently manual (MCP/Console, inline base64) and would benefit from a documented repeatable script or Appwrite CLI flow.
 
 ### Quick reference
