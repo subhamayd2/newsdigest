@@ -23,24 +23,6 @@ function cityNewsQuery(label: string): string {
   return `${label} (local OR city OR civic OR police OR municipal) news when:2d`;
 }
 
-const KOLKATA_FEEDS = [
-  {
-    id: "google-local-kolkata-civic",
-    name: "Google News · Kolkata · Civic",
-    query: "Kolkata (KMC OR municipal OR corporation OR ward OR civic) news when:2d",
-  },
-  {
-    id: "google-local-kolkata-police",
-    name: "Google News · Kolkata · Police",
-    query: "Kolkata (police OR crime OR court OR arrests) news when:2d",
-  },
-  {
-    id: "google-local-kolkata-city",
-    name: "Google News · Kolkata · City life",
-    query: "Kolkata (metro OR traffic OR roads OR water OR weather OR services) news when:2d",
-  },
-] as const;
-
 const LOCAL_CITY_FEEDS = [
   { slug: "bengaluru", label: "Bengaluru" },
   { slug: "delhi", label: "Delhi NCR" },
@@ -79,16 +61,6 @@ export const SOURCE_SEED: SeedSource[] = [
     defaultSubtopicId: "local-news-city",
     region: feed.slug,
     itemLimit: 20,
-  })),
-  ...KOLKATA_FEEDS.map((feed) => ({
-    id: feed.id,
-    name: feed.name,
-    feedUrl: googleNewsFeed(feed.query),
-    kind: "google_news" as const,
-    siteUrl: "https://news.google.com/",
-    defaultSubtopicId: "local-news-city",
-    region: "kolkata",
-    itemLimit: 15,
   })),
   {
     id: "google-india",

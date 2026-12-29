@@ -247,13 +247,55 @@ function localRegionDisplayLabel(region: string): string {
     .slice(0, 120);
 }
 
-function localSourceRowId(region: string): string {
-  if (region.length <= 23) {
-    return `google-local-${region}`;
+type LocalSourceTemplate = {
+  suffix: string;
+  nameSuffix: string;
+  itemLimit: number;
+  query: (label: string) => string;
+};
+
+/**
+ * Every reader-selected city gets the same four query profiles, so city
+ * coverage scales without hand-adding publisher/region-specific sources.
+ */
+const LOCAL_SOURCE_TEMPLATES: readonly LocalSourceTemplate[] = [
+  {
+    suffix: "",
+    nameSuffix: "",
+    itemLimit: 20,
+    query: (label) => `${label} (local OR city OR civic OR police OR municipal) news when:2d`,
+  },
+  {
+    suffix: "-civic",
+    nameSuffix: " · Civic",
+    itemLimit: 12,
+    query: (label) => `${label} (municipal OR corporation OR ward OR civic) news when:2d`,
+  },
+  {
+    suffix: "-police",
+    nameSuffix: " · Police",
+    itemLimit: 12,
+    query: (label) => `${label} (police OR crime OR court OR arrests) news when:2d`,
+  },
+  {
+    suffix: "-city",
+    nameSuffix: " · City life",
+    itemLimit: 12,
+    query: (label) =>
+      `${label} (metro OR traffic OR roads OR water OR weather OR services) news when:2d`,
+  },
+];
+
+function localSourceRowId(region: string, suffix: string): string {
+  const maxRegionLength = 36 - "google-local-".length - suffix.length;
+
+  if (region.length <= maxRegionLength) {
+    return `google-local-${region}${suffix}`;
   }
 
   const hash = createHash("sha256").update(region).digest("hex").slice(0, 6);
-  return `google-local-${region.slice(0, 16)}-${hash}`;
+  const shortened = region.slice(0, Math.max(0, maxRegionLength - 7));
+  return `google-local-${shortened}-${hash}${suffix}`;
 }
 
 async function loadReaderLocalRegions(
@@ -322,84 +364,90 @@ async function ensureReaderLocalSources(
     return;
   }
 
-  const existingRegions = new Set(
-    sources
-      .filter((source) => source.kind === "google_news" && source.active !== false)
-      .map((source) => (typeof source.region === "string" ? source.region.trim() : ""))
-      .filter((region) => region.length > 0),
-  );
+  const existingSourceIds = new Set(sources.map((source) => source.$id));
 
   for (const [region, label] of wanted) {
-    if (existingRegions.has(region)) {
-      continue;
-    }
+    for (const template of LOCAL_SOURCE_TEMPLATES) {
+      const rowId = localSourceRowId(region, template.suffix);
 
-    const rowId = localSourceRowId(region);
-    const name = `Google News · Local · ${label}`.slice(0, 120);
-    const cityQuery = `${label} (local OR city OR civic OR police OR municipal) news when:2d`;
-    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(cityQuery)}&hl=en-IN&gl=IN&ceid=IN:en`;
-    const sourceData = {
-      name,
-      feedUrl,
-      kind: "google_news",
-      siteUrl: "https://news.google.com/",
-      defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
-      region,
-      itemLimit: 20,
-      active: true,
-    };
-
-    try {
-      await tables.createRow({
-        databaseId: config.databaseId,
-        tableId: config.sourcesTableId,
-        rowId,
-        data: sourceData,
-      });
-    } catch (createError) {
-      if (!isAlreadyExistsError(createError)) {
-        error(
-          JSON.stringify({
-            event: "local_source_create_error",
-            region,
-            error: safeErrorMessage(createError),
-          }),
-        );
+      if (existingSourceIds.has(rowId)) {
         continue;
       }
 
+      const name = `Google News · Local · ${label}${template.nameSuffix}`.slice(0, 120);
+      const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(template.query(label))}&hl=en-IN&gl=IN&ceid=IN:en`;
+      const sourceData = {
+        name,
+        feedUrl,
+        kind: "google_news",
+        siteUrl: "https://news.google.com/",
+        defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
+        region,
+        itemLimit: template.itemLimit,
+        active: true,
+      };
+
       try {
-        await tables.updateRow({
+        await tables.createRow({
           databaseId: config.databaseId,
           tableId: config.sourcesTableId,
           rowId,
           data: sourceData,
         });
-      } catch (updateError) {
-        error(
-          JSON.stringify({
-            event: "local_source_update_error",
-            region,
-            error: safeErrorMessage(updateError),
-          }),
-        );
-        continue;
-      }
-    }
+      } catch (createError) {
+        if (!isAlreadyExistsError(createError)) {
+          error(
+            JSON.stringify({
+              event: "local_source_create_error",
+              region,
+              sourceId: rowId,
+              error: safeErrorMessage(createError),
+            }),
+          );
+          continue;
+        }
 
-    sources.push({
-      $id: rowId,
-      name,
-      feedUrl,
-      kind: "google_news",
-      siteUrl: "https://news.google.com/",
-      defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
-      region,
-      itemLimit: 20,
-      active: true,
-    });
-    existingRegions.add(region);
-    log(JSON.stringify({ event: "local_source_created", region, sourceId: rowId }));
+        try {
+          await tables.updateRow({
+            databaseId: config.databaseId,
+            tableId: config.sourcesTableId,
+            rowId,
+            data: sourceData,
+          });
+        } catch (updateError) {
+          error(
+            JSON.stringify({
+              event: "local_source_update_error",
+              region,
+              sourceId: rowId,
+              error: safeErrorMessage(updateError),
+            }),
+          );
+          continue;
+        }
+      }
+
+      sources.push({
+        $id: rowId,
+        name,
+        feedUrl,
+        kind: "google_news",
+        siteUrl: "https://news.google.com/",
+        defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
+        region,
+        itemLimit: template.itemLimit,
+        active: true,
+      });
+      existingSourceIds.add(rowId);
+      log(
+        JSON.stringify({
+          event: "local_source_created",
+          region,
+          sourceId: rowId,
+          variant: template.suffix || "main",
+        }),
+      );
+    }
   }
 }
 
