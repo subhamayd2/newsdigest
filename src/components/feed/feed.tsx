@@ -205,34 +205,33 @@ export function Feed({
     }
   }, [nextCursor, view]);
 
-  const moveByCards = useCallback(
-    (direction: number) => {
-      const scroller = scrollRef.current;
+  const moveByCards = useCallback((direction: number) => {
+    const scroller = scrollRef.current;
 
-      if (!scroller) {
-        return;
-      }
+    if (!scroller) {
+      return;
+    }
 
-      const cardHeight = scroller.clientHeight;
+    const cardHeight = scroller.clientHeight;
 
-      if (cardHeight <= 0) {
-        return;
-      }
+    if (cardHeight <= 0) {
+      return;
+    }
 
-      const currentIndex = Math.round(scroller.scrollTop / cardHeight);
-      const targetIndex = Math.min(
-        Math.max(stories.length - 1, 0),
-        Math.max(0, currentIndex + direction),
-      );
-      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const currentIndex = Math.round(scroller.scrollTop / cardHeight);
+    const lastIndex = Math.max(
+      0,
+      Math.round((scroller.scrollHeight - scroller.clientHeight) / cardHeight),
+    );
+    const targetIndex = Math.min(lastIndex, Math.max(0, currentIndex + direction));
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-      scroller.scrollTo({
-        top: targetIndex * cardHeight,
-        behavior: reduceMotion ? "auto" : "smooth",
-      });
-    },
-    [stories.length],
-  );
+    restoreSnapRef.current?.();
+    scroller.scrollTo({
+      top: targetIndex * cardHeight,
+      behavior: reduceMotion ? "auto" : "smooth",
+    });
+  }, []);
 
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "mouse" || event.button !== 0) {
@@ -333,19 +332,21 @@ export function Feed({
     scroller.style.userSelect = "";
 
     const cardHeight = scroller.clientHeight || 1;
+    const lastIndex = Math.max(
+      0,
+      Math.round((scroller.scrollHeight - scroller.clientHeight) / cardHeight),
+    );
     const totalDelta = drag.startY - event.clientY;
     const far = Math.abs(totalDelta) >= cardHeight * 0.2;
     const fast = Math.abs(drag.velocity) >= 0.45 && Math.abs(totalDelta) >= 16;
     const direction = !cancelled && (far || fast) ? (totalDelta > 0 ? 1 : -1) : 0;
-    const targetIndex = Math.min(
-      Math.max(stories.length - 1, 0),
-      Math.max(0, drag.startIndex + direction),
-    );
+    const targetIndex = Math.min(lastIndex, Math.max(0, drag.startIndex + direction));
     const targetTop = targetIndex * cardHeight;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     // Keep scroll-snap disabled while the card settles so re-enabling mandatory
-    // snap does not jump back to the origin before the animation finishes.
+    // snap does not jump back to the origin, and carry release momentum into a
+    // spring that glides to the target card.
     restoreSnapRef.current?.();
     let restored = false;
     let rafId = 0;
@@ -371,50 +372,46 @@ export function Feed({
       return;
     }
 
-    scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    const omega = 12;
+    const zeta = 0.82;
+    const stiffness = omega * omega;
+    const damping = 2 * zeta * omega;
+    let position = scroller.scrollTop;
+    let velocity = Math.max(-5000, Math.min(5000, -drag.velocity * 1000));
+    let lastTime = performance.now();
 
-    const startTop = scroller.scrollTop;
-    let lastTop = startTop;
-    let moved = false;
-    let stableFrames = 0;
-    const startedAt = performance.now();
-
-    const settle = () => {
+    const step = (now: number) => {
       if (restored) {
         return;
       }
 
-      const top = scroller.scrollTop;
+      const dt = Math.min(0.032, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      const acceleration = -stiffness * (position - targetTop) - damping * velocity;
+      velocity += acceleration * dt;
+      position += velocity * dt;
 
-      if (!moved) {
-        if (Math.abs(top - startTop) < 1) {
-          if (performance.now() - startedAt > 900) {
-            restoreSnap();
-            return;
-          }
-
-          rafId = window.requestAnimationFrame(settle);
-          return;
-        }
-
-        moved = true;
-        lastTop = top;
-      } else if (Math.abs(top - lastTop) < 1) {
-        stableFrames += 1;
-      } else {
-        stableFrames = 0;
-        lastTop = top;
+      if (position < 0) {
+        position = 0;
+        velocity = 0;
+      } else if (position > maxScroll) {
+        position = maxScroll;
+        velocity = 0;
       }
 
-      if (stableFrames >= 3 || performance.now() - startedAt > 1200) {
+      scroller.scrollTop = position;
+
+      if (Math.abs(position - targetTop) < 0.5 && Math.abs(velocity) < 20) {
+        scroller.scrollTop = targetTop;
         restoreSnap();
         return;
       }
 
-      rafId = window.requestAnimationFrame(settle);
+      rafId = window.requestAnimationFrame(step);
     };
 
-    rafId = window.requestAnimationFrame(settle);
+    rafId = window.requestAnimationFrame(step);
   }
 
   const refreshFeed = useCallback(async () => {
