@@ -193,7 +193,7 @@ test("parses Atom entries, alternate links, content HTML, and fallback dates", (
   assert.equal(result.candidates[1].publishedAt, "2026-01-15T08:00:00.000Z");
 });
 
-test("resolves Google News links and falls back to the Google link", async () => {
+test("resolves Google News links and skips unresolved ones", async () => {
   const feed = parseFeed(readFixture("google-news.xml"));
   const calls: string[] = [];
   const result = await extractGoogleNewsCandidates(googleSource, feed, {
@@ -216,15 +216,13 @@ test("resolves Google News links and falls back to the Google link", async () =>
   ]);
   assert.equal(result.stats.fetched, 3);
   assert.equal(result.stats.considered, 3);
-  assert.equal(result.stats.skipped, 1);
+  assert.equal(result.stats.skipped, 2);
   assert.equal(result.stats.resolvedGoogleLinks, 1);
   assert.equal(result.stats.unresolvedGoogleLinks, 1);
-  assert.equal(result.candidates.length, 2);
+  assert.equal(result.candidates.length, 1);
   assert.equal(result.candidates[0].url, "https://www.bbc.com/news/world/story");
   assert.equal(result.candidates[0].sourceName, "Example News");
   assert.equal(result.candidates[0].title, "Publisher story one - Example News");
-  assert.equal(result.candidates[1].url, "https://news.google.com/rss/articles/def456?oc=5");
-  assert.equal(result.candidates[1].sourceName, "Google News · Technology");
 });
 
 test("follows Google News redirects and keeps the original link on failure", async () => {
@@ -289,6 +287,84 @@ test("follows Google News redirects and keeps the original link on failure", asy
     "https://example.com/story",
   );
   assert.equal(called, false);
+});
+
+test("decodes Google News interstitial links through batchexecute", async () => {
+  const googleUrl = "https://news.google.com/rss/articles/CBMiTESTID?oc=5";
+  const publisherUrl = "https://www.thehindu.com/news/national/story/article123.ece";
+  const articleHtml =
+    '<div data-n-a-id="CBMiTESTID" data-n-a-ts="1798568791" data-n-a-sg="AcrgTEST"></div>';
+  const batchexecuteBody =
+    ")]}'\n\n" +
+    JSON.stringify([
+      ["wrb.fr", "Fbv4je", JSON.stringify(["garturlres", publisherUrl, 1]), null, null, null, ""],
+    ]);
+
+  const calls: { url: string; method: string; body: unknown }[] = [];
+  const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, method: init?.method ?? "GET", body: init?.body });
+
+    if (url === googleUrl) {
+      return {
+        ok: true,
+        status: 200,
+        url: googleUrl,
+        body: null,
+        text: async () => articleHtml,
+      };
+    }
+
+    if (url === "https://news.google.com/_/DotsSplashUi/data/batchexecute") {
+      return {
+        ok: true,
+        status: 200,
+        url,
+        body: null,
+        text: async () => batchexecuteBody,
+      };
+    }
+
+    throw new Error(`unexpected fetch ${url}`);
+  }) as unknown as FetchLike;
+
+  assert.equal(
+    await resolveGoogleNewsUrl(googleUrl, {
+      fetchImpl,
+      timeoutMs: 5_000,
+      userAgent: "test",
+    }),
+    publisherUrl,
+  );
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].method, "POST");
+  assert.match(String(calls[1].body), /Fbv4je/);
+  assert.match(String(calls[1].body), /CBMiTESTID/);
+
+  const malformedFetch = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+
+    if (url === googleUrl) {
+      return {
+        ok: true,
+        status: 200,
+        url: googleUrl,
+        body: null,
+        text: async () => articleHtml,
+      };
+    }
+
+    return { ok: true, status: 200, url, body: null, text: async () => "not json" };
+  }) as unknown as FetchLike;
+
+  assert.equal(
+    await resolveGoogleNewsUrl(googleUrl, {
+      fetchImpl: malformedFetch,
+      timeoutMs: 5_000,
+      userAgent: "test",
+    }),
+    googleUrl,
+  );
 });
 
 test("normalizes Hacker News Algolia link posts and skips text or malformed hits", () => {

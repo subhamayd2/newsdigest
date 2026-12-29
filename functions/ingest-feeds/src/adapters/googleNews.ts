@@ -70,14 +70,15 @@ export async function extractGoogleNewsCandidates(
           resolved = true;
         }
       } catch {
-        // Resolution is best-effort; keep the original Google link.
+        // Resolution is best-effort; unresolved links are skipped below.
+      }
+
+      if (!resolved) {
+        return { candidate: null, resolved: false };
       }
 
       const rawSourceName =
-        item.sourceName ||
-        (resolved ? publisherNameFromUrl(targetUrl) : "") ||
-        source.name ||
-        feed.title;
+        item.sourceName || publisherNameFromUrl(targetUrl) || source.name || feed.title;
 
       const candidate = buildCandidate(
         {
@@ -98,14 +99,16 @@ export async function extractGoogleNewsCandidates(
   const candidates = resolvedEntries.flatMap((entry) => (entry.candidate ? [entry.candidate] : []));
   const resolvedCount = resolvedEntries.filter((entry) => entry.resolved).length;
   const unresolvedCount = resolvedEntries.filter((entry) => !entry.resolved).length;
-  const failedAfterResolution = resolvedEntries.filter((entry) => !entry.candidate).length;
+  const failedAfterResolution = resolvedEntries.filter(
+    (entry) => entry.resolved && !entry.candidate,
+  ).length;
 
   return {
     candidates,
     stats: {
       fetched: feed.items.length,
       considered,
-      skipped: skipped + failedAfterResolution,
+      skipped: skipped + unresolvedCount + failedAfterResolution,
       errors: 0,
       resolvedGoogleLinks: resolvedCount,
       unresolvedGoogleLinks: unresolvedCount,

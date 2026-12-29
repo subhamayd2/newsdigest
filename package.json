@@ -17,7 +17,8 @@
     "seed:stories": "tsx scripts/seed-stories.ts",
     "ingest:feeds": "tsx scripts/ingest-feeds.ts",
     "test": "tsx --test src/lib/preferences/selection.test.ts tests/unit/ingest-feeds.test.ts tests/unit/process-stories.test.ts",
-    "reprocess:stories": "tsx scripts/reprocess-stories.ts"
+    "reprocess:stories": "tsx scripts/reprocess-stories.ts",
+    "resolve:google": "tsx scripts/resolve-google-stories.ts"
   },
   "dependencies": {
     "@appwrite.io/react": "^0.2.0",

@@ -102,26 +102,27 @@ The provisioning script targets the TablesDB API (`TablesDB`, tables/rows/column
 
 ## Scripts
 
-| Script                                | Purpose                                                          |
-| ------------------------------------- | ---------------------------------------------------------------- |
-| `npm run dev`                         | Start the Next.js dev server                                     |
-| `npm run build`                       | Production build                                                 |
-| `npm run start`                       | Serve the production build                                       |
-| `npm run lint`                        | ESLint                                                           |
-| `npm run typecheck`                   | Generate Next.js types and run `tsc --noEmit`                    |
-| `npm run format` / `format:check`     | Prettier write / check                                           |
-| `npm run check:env`                   | Load `.env.local` the way Next.js does and validate runtime env  |
-| `npm run appwrite:setup -- --dry-run` | Validate and print the Appwrite schema without API calls         |
-| `npm run appwrite:setup`              | Idempotently provision the Appwrite schema                       |
-| `npm run seed:taxonomy -- --dry-run`  | Validate the topic/subtopic seed without API calls               |
-| `npm run seed:taxonomy`               | Idempotently upsert the 15 topics and 61 subtopics               |
-| `npm run seed:sources -- --dry-run`   | Validate the source seed without API calls                       |
-| `npm run seed:sources`                | Idempotently upsert the Google News, HN Algolia, and RSS sources |
-| `npm run seed:stories -- --dry-run`   | Validate the fixture story seed without API calls                |
-| `npm run seed:stories`                | Upsert the development-only ready fixture stories                |
-| `npm run ingest:feeds`                | Run the ingestion core locally (optional `--source-id=<id>`)     |
-| `npm run reprocess:stories`           | Reset stories to `pending` after prompt/model changes (admin)    |
-| `npm test`                            | Run preference, ingestion, and process-stories unit tests        |
+| Script                                | Purpose                                                                                  |
+| ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `npm run dev`                         | Start the Next.js dev server                                                             |
+| `npm run build`                       | Production build                                                                         |
+| `npm run start`                       | Serve the production build                                                               |
+| `npm run lint`                        | ESLint                                                                                   |
+| `npm run typecheck`                   | Generate Next.js types and run `tsc --noEmit`                                            |
+| `npm run format` / `format:check`     | Prettier write / check                                                                   |
+| `npm run check:env`                   | Load `.env.local` the way Next.js does and validate runtime env                          |
+| `npm run appwrite:setup -- --dry-run` | Validate and print the Appwrite schema without API calls                                 |
+| `npm run appwrite:setup`              | Idempotently provision the Appwrite schema                                               |
+| `npm run seed:taxonomy -- --dry-run`  | Validate the topic/subtopic seed without API calls                                       |
+| `npm run seed:taxonomy`               | Idempotently upsert the 15 topics and 61 subtopics                                       |
+| `npm run seed:sources -- --dry-run`   | Validate the source seed without API calls                                               |
+| `npm run seed:sources`                | Idempotently upsert the Google News, HN Algolia, and RSS sources                         |
+| `npm run seed:stories -- --dry-run`   | Validate the fixture story seed without API calls                                        |
+| `npm run seed:stories`                | Upsert the development-only ready fixture stories                                        |
+| `npm run ingest:feeds`                | Run the ingestion core locally (optional `--source-id=<id>`)                             |
+| `npm run reprocess:stories`           | Reset stories to `pending` after prompt/model changes (admin)                            |
+| `npm run resolve:google`              | Resolve existing Google News story URLs to publishers and requeue (optional `--dry-run`) |
+| `npm test`                            | Run preference, ingestion, and process-stories unit tests                                |
 
 ## Appwrite schema
 
@@ -145,7 +146,7 @@ Source of truth: [scripts/appwrite-schema.ts](./scripts/appwrite-schema.ts). The
 - Scopes: `rows.read`, `rows.write`.
 - Environment: `APPWRITE_DATABASE_ID`, `APPWRITE_SOURCES_COLLECTION_ID`, `APPWRITE_STORIES_COLLECTION_ID`, `FEED_ITEM_LIMIT` (default 8), `MAX_AGE_HOURS` (default 48). Optional: `FETCH_TIMEOUT_MS`, `GOOGLE_RESOLVE_TIMEOUT_MS`, `GOOGLE_RESOLVE_CONCURRENCY`, `RATE_LIMIT_COOLDOWN_MINUTES` (default 30), `FEED_USER_AGENT`.
 - Each source is fetched and isolated independently. The Function logs structured per-source counts (`fetched`, `considered`, `inserted`, `skipped`, `errors`, `capped`, `durationMs`) plus a run total, and updates `lastFetchedAt` / `lastError` on the source row. An HTTP 429 sets a cooldown before the source is retried. `maxAgeHours` on a source row overrides `MAX_AGE_HOURS` for that source.
-- Google News candidates resolve through HTTP redirects when Google allows it; if Google serves its HTML interstitial instead, the candidate keeps the Google link (as allowed by the plan) and still uses the feed's `<source>` publisher name.
+- Google News candidates resolve to the publisher URL: direct redirects are followed, and when Google serves its HTML interstitial instead the article's `data-n-a-*` signals are exchanged through Google's batchexecute endpoint for the original article URL. Unresolved candidates are skipped (counted in `unresolvedGoogleLinks`) rather than inserted, so the worker queue is not filled with unprocessable Google links.
 - Hacker News Algolia sources parse the JSON `hits` list; only link posts with their own URL are queued (Ask HN/self posts are skipped), and the source name is derived from the linked publisher.
 - Reddit was removed after its unauthenticated RSS endpoints returned 404/429 from both local and Appwrite Cloud networks. The Reddit source rows and candidates were deleted, and the `reddit` kind was dropped from the schema.
 - Current source notes: Guardian World and Guardian Business intermittently return 403 from Appwrite Cloud; Google News searches can return bursts of 429 and enter cooldown. Such failures are isolated. Indian Express feeds were replaced by The Hindu and Mint section feeds after consistent 403s.
@@ -178,7 +179,7 @@ Classification now uses `typesafe/jev-1.16` through OpenRouter's Decisions API. 
 
 After the first natural batch exposed two topic-level misclassifications (a Nigeria story under India and an Australian human-interest story under Local News), the chat classifier prompt was tightened in `m4-v2` (India only for stories about India, Local News scoped to the home region, source fallback as the default for ambiguous stories, subject-domain rules). All 19 stories that Gemini had published were reset and reprocessed; 19/19 returned `ready` before the final switch to Jev classification.
 
-**Known source limitation:** unresolved Google News RSS links point at `news.google.com/rss/articles/...`, which Google's `robots.txt` disallows, and their excerpts are usually too short to summarize. The worker marks these `failed` with `robots_disallowed` without calling the LLM. In the first natural batch, 24 of the 40 selected stories were these links and all 16 direct-source stories published successfully. Resolving Google News links to the publisher URL during ingestion (or disabling unresolved Google News candidates) is the follow-up needed for that source family.
+**Google News links (resolved):** `ingest-feeds` now resolves Google News RSS links to the publisher URL during ingestion (redirect follow plus batchexecute decoding of the interstitial signals) and skips candidates it cannot resolve, so the worker no longer sees `news.google.com/rss/articles/...` URLs that `robots.txt` disallows. Existing Google News rows can be rewritten and requeued with `npm run resolve:google [-- --dry-run]`.
 
 ## Project layout
 
@@ -211,6 +212,7 @@ scripts/seed-stories.ts        Idempotent ready fixture story upsert
 scripts/seed-data/stories.ts   20 development fixture stories
 scripts/ingest-feeds.ts        Local manual ingestion runner
 scripts/reprocess-stories.ts   Admin reset of stories back to pending
+scripts/resolve-google-stories.ts  Backfill Google News story URLs to publisher links
 scripts/check-env.ts           Runtime env check
 HANDOFF.md                     Current status, issue history, and pending work
 PLAN.md                        Product + engineering plan

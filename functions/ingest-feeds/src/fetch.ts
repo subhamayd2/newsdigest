@@ -89,10 +89,164 @@ function googleRedirectTarget(raw: string): string | null {
   return null;
 }
 
+const GOOGLE_BATCHEXECUTE_URL = "https://news.google.com/_/DotsSplashUi/data/batchexecute";
+
+function googleNewsArticleId(rawUrl: string): string | null {
+  try {
+    const match = /\/articles\/([^/?#]+)/.exec(new URL(rawUrl).pathname);
+    return match?.[1] ?? null;
+  } catch {
+    return null;
+  }
+}
+
+type GoogleArticleSignals = {
+  id: string | null;
+  ts: string;
+  sg: string;
+};
+
+function extractGoogleArticleSignals(html: string): GoogleArticleSignals | null {
+  const sg = /data-n-a-sg="([^"]+)"/.exec(html)?.[1];
+  const ts = /data-n-a-ts="([^"]+)"/.exec(html)?.[1];
+
+  if (!sg || !ts) {
+    return null;
+  }
+
+  const id = /data-n-a-id="([^"]+)"/.exec(html)?.[1] ?? null;
+  return { id, ts, sg };
+}
+
+function parseBatchexecuteTarget(text: string): string | null {
+  const body = text.replace(/^\)\]\}'\s*/, "");
+
+  for (const line of body.split("\n")) {
+    const trimmed = line.trim();
+
+    if (!trimmed.startsWith("[") || !trimmed.includes("wrb.fr")) {
+      continue;
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(trimmed);
+
+      if (!Array.isArray(parsed)) {
+        continue;
+      }
+
+      for (const entry of parsed) {
+        if (!Array.isArray(entry) || entry[0] !== "wrb.fr" || typeof entry[2] !== "string") {
+          continue;
+        }
+
+        const inner: unknown = JSON.parse(entry[2]);
+
+        if (Array.isArray(inner) && inner[0] === "garturlres" && typeof inner[1] === "string") {
+          return inner[1];
+        }
+      }
+    } catch {
+      // Try the next line.
+    }
+  }
+
+  return null;
+}
+
+async function decodeGoogleNewsArticleUrl(
+  rawUrl: string,
+  html: string,
+  options: Omit<FetchTextOptions, "fetchImpl"> & { fetchImpl?: FetchLike },
+  fetchImpl: FetchLike,
+): Promise<string | null> {
+  const signals = extractGoogleArticleSignals(html);
+  const articleId = signals?.id ?? googleNewsArticleId(rawUrl);
+
+  if (!signals || !articleId) {
+    return null;
+  }
+
+  const request = [
+    [
+      [
+        "Fbv4je",
+        JSON.stringify([
+          "garturlreq",
+          [
+            [
+              "X",
+              "X",
+              ["X", "X"],
+              null,
+              null,
+              1,
+              1,
+              "US:en",
+              null,
+              1,
+              null,
+              null,
+              null,
+              null,
+              null,
+              0,
+              1,
+            ],
+            "X",
+            "X",
+            1,
+            [1, 1, 1],
+            1,
+            1,
+            null,
+            0,
+            0,
+            null,
+            0,
+          ],
+          articleId,
+          Number(signals.ts),
+          signals.sg,
+        ]),
+      ],
+    ],
+  ];
+
+  const response = await fetchImpl(GOOGLE_BATCHEXECUTE_URL, {
+    method: "POST",
+    headers: {
+      "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
+      "user-agent": options.userAgent,
+    },
+    body: new URLSearchParams({ "f.req": JSON.stringify(request) }).toString(),
+    signal: AbortSignal.timeout(options.timeoutMs),
+  });
+
+  if (!response.ok) {
+    try {
+      await response.body?.cancel();
+    } catch {
+      // Best-effort cleanup.
+    }
+
+    return null;
+  }
+
+  const target = parseBatchexecuteTarget(await response.text());
+
+  if (!target || !isHttpUrl(target)) {
+    return null;
+  }
+
+  return isGoogleOwnedHost(new URL(target).hostname) ? null : new URL(target).toString();
+}
+
 /**
- * Follows Google News article links. Google increasingly serves the article
- * through an HTML interstitial instead of a server-side redirect; in that case
- * this returns the original Google link and the caller keeps it as a fallback.
+ * Resolves Google News article links to the publisher URL. Google usually serves
+ * an HTML interstitial instead of a redirect; its `data-n-a-*` signals are
+ * exchanged through the batchexecute endpoint for the original article URL.
+ * Returns the original Google link when resolution fails.
  */
 export async function resolveGoogleNewsUrl(
   rawUrl: string,
@@ -103,6 +257,7 @@ export async function resolveGoogleNewsUrl(
   }
 
   const fetchImpl = options.fetchImpl ?? fetch;
+  let html: string | null = null;
 
   try {
     const response = await fetchImpl(rawUrl, {
@@ -117,29 +272,41 @@ export async function resolveGoogleNewsUrl(
 
     const finalUrl = response.url;
 
-    if (response.body) {
-      try {
-        await response.body.cancel();
-      } catch {
-        // Best-effort cleanup; do not discard the resolved URL for this.
-      }
-    }
-
     if (response.ok && finalUrl && isHttpUrl(finalUrl)) {
       const final = new URL(finalUrl);
 
       if (!isGoogleOwnedHost(final.hostname)) {
+        await response.body?.cancel().catch(() => {});
         return final.toString();
       }
 
       const target = googleRedirectTarget(finalUrl);
 
       if (target) {
+        await response.body?.cancel().catch(() => {});
         return new URL(target).toString();
       }
     }
+
+    if (response.ok && typeof response.text === "function") {
+      html = await response.text();
+    } else {
+      await response.body?.cancel().catch(() => {});
+    }
   } catch {
     // Resolution is optional; the caller keeps the Google link.
+  }
+
+  if (html) {
+    try {
+      const decoded = await decodeGoogleNewsArticleUrl(rawUrl, html, options, fetchImpl);
+
+      if (decoded) {
+        return decoded;
+      }
+    } catch {
+      // Decoding is optional; the caller keeps the Google link.
+    }
   }
 
   return rawUrl;
