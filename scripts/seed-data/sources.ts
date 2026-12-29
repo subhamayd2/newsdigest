@@ -5,6 +5,8 @@ export type SeedSource = {
   kind: "google_news" | "hn_algolia" | "rss";
   siteUrl: string;
   defaultSubtopicId: string;
+  /** Local News region slug for region-scoped local sources. */
+  region?: string;
   /** Optional per-source freshness override; defaults to MAX_AGE_HOURS. */
   maxAgeHours?: number;
 };
@@ -15,10 +17,22 @@ function googleNewsFeed(query: string): string {
 
 const HACKER_NEWS_SITE = "https://news.ycombinator.com/";
 
+const LOCAL_CITY_FEEDS = [
+  { slug: "bengaluru", label: "Bengaluru", query: "Bengaluru local news" },
+  { slug: "delhi", label: "Delhi NCR", query: "Delhi NCR local news" },
+  { slug: "mumbai", label: "Mumbai", query: "Mumbai local news" },
+  { slug: "chennai", label: "Chennai", query: "Chennai local news" },
+  { slug: "kolkata", label: "Kolkata", query: "Kolkata local news" },
+  { slug: "hyderabad", label: "Hyderabad", query: "Hyderabad local news" },
+  { slug: "pune", label: "Pune", query: "Pune local news" },
+  { slug: "ahmedabad", label: "Ahmedabad", query: "Ahmedabad local news" },
+] as const;
+
 /**
- * Free ingestion sources for M3. Local News is an India-level mix until a
- * deployment-scoped city/region is configured. Reddit was dropped after its
- * unauthenticated RSS endpoints started returning 404/429 from both local and
+ * Free ingestion sources for M3. Local News has an All India feed plus
+ * region-scoped city feeds; readers choose their region in Settings and the
+ * For You feed filters Local News stories by that region. Reddit was dropped
+ * after its unauthenticated RSS endpoints returned 404/429 from both local and
  * Appwrite Cloud networks.
  */
 export const SOURCE_SEED: SeedSource[] = [
@@ -29,7 +43,17 @@ export const SOURCE_SEED: SeedSource[] = [
     kind: "google_news",
     siteUrl: "https://news.google.com/",
     defaultSubtopicId: "local-news-city",
+    region: "india",
   },
+  ...LOCAL_CITY_FEEDS.map((feed) => ({
+    id: `google-local-${feed.slug}`,
+    name: `Google News · Local · ${feed.label}`,
+    feedUrl: googleNewsFeed(feed.query),
+    kind: "google_news" as const,
+    siteUrl: "https://news.google.com/",
+    defaultSubtopicId: "local-news-city",
+    region: feed.slug,
+  })),
   {
     id: "google-india",
     name: "Google News · India",
@@ -305,6 +329,7 @@ export const SOURCE_SEED: SeedSource[] = [
     kind: "rss",
     siteUrl: "https://www.thehindu.com/news/cities/",
     defaultSubtopicId: "local-news-city",
+    region: "india",
   },
   {
     id: "rss-guardian-business",

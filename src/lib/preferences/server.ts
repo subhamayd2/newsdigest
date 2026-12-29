@@ -8,6 +8,8 @@ import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
 export type UserPreferences = {
   topicIds: string[];
   subtopicIds: string[];
+  localRegion: string | null;
+  localRegionLabel: string | null;
   onboardingCompletedAt: string | null;
 };
 
@@ -41,6 +43,14 @@ export async function getPreferencesForUser(userId: string): Promise<UserPrefere
     return {
       topicIds: toStringArray(row.topicIds),
       subtopicIds: toStringArray(row.subtopicIds),
+      localRegion:
+        typeof row.localRegion === "string" && row.localRegion.trim() !== ""
+          ? row.localRegion.trim()
+          : null,
+      localRegionLabel:
+        typeof row.localRegionLabel === "string" && row.localRegionLabel.trim() !== ""
+          ? row.localRegionLabel.trim()
+          : null,
       onboardingCompletedAt:
         typeof row.onboardingCompletedAt === "string" ? row.onboardingCompletedAt : null,
     };

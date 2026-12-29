@@ -16,7 +16,7 @@
     "seed:sources": "tsx scripts/seed-sources.ts",
     "seed:stories": "tsx scripts/seed-stories.ts",
     "ingest:feeds": "tsx scripts/ingest-feeds.ts",
-    "test": "tsx --test src/lib/preferences/selection.test.ts src/lib/stories/selection.test.ts tests/unit/ingest-feeds.test.ts tests/unit/process-stories.test.ts",
+    "test": "tsx --test src/lib/preferences/selection.test.ts src/lib/preferences/regions.test.ts src/lib/stories/selection.test.ts tests/unit/ingest-feeds.test.ts tests/unit/process-stories.test.ts",
     "reprocess:stories": "tsx scripts/reprocess-stories.ts",
     "resolve:google": "tsx scripts/resolve-google-stories.ts"
   },

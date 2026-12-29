@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { CatalogTopic } from "@/lib/preferences/selection";
-import { resolveFollowedSubtopicIds } from "@/lib/stories/selection";
+import { matchesLocalNewsRegion, resolveFollowedSubtopicIds } from "@/lib/stories/selection";
 
 const catalog: CatalogTopic[] = [
   {
@@ -57,4 +57,15 @@ test("unions whole topics with narrowed subtopics, dedupes, and ignores unknown 
 
 test("returns no subtopics for an empty selection", () => {
   assert.deepEqual(resolveFollowedSubtopicIds(catalog, { topicIds: [], subtopicIds: [] }), []);
+});
+
+test("matches Local News stories to the reader's region with an All India fallback", () => {
+  assert.equal(matchesLocalNewsRegion("bengaluru", "bengaluru"), true);
+  assert.equal(matchesLocalNewsRegion("delhi", "bengaluru"), false);
+  assert.equal(matchesLocalNewsRegion(null, "bengaluru"), false);
+  assert.equal(matchesLocalNewsRegion(null, null), true);
+  assert.equal(matchesLocalNewsRegion("india", null), true);
+  assert.equal(matchesLocalNewsRegion("", "india"), true);
+  assert.equal(matchesLocalNewsRegion("mumbai", "unknown-region"), false);
+  assert.equal(matchesLocalNewsRegion("coimbatore-tamil-nadu", "coimbatore-tamil-nadu"), true);
 });

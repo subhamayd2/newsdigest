@@ -2,8 +2,9 @@ import "server-only";
 
 import { Query } from "node-appwrite";
 
+import { normalizeLocalRegion } from "@/lib/preferences/regions";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
-import { resolveFollowedSubtopicIds } from "@/lib/stories/selection";
+import { matchesLocalNewsRegion, resolveFollowedSubtopicIds } from "@/lib/stories/selection";
 import {
   FEED_LIMIT_MAX,
   FEED_LIMIT_MIN,
@@ -18,6 +19,7 @@ export type FeedQueryInput = {
   view: FeedView;
   topicIds?: readonly string[];
   subtopicIds?: readonly string[];
+  localRegion?: string | null;
   cursor?: string | null;
   limit?: number;
 };
@@ -102,6 +104,8 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
   }
 
   let followedSubtopicIds: string[] | null = null;
+  let localNewsSubtopicIds = new Set<string>();
+  const readerRegion = normalizeLocalRegion(input.localRegion);
 
   if (input.view === "for-you") {
     followedSubtopicIds = resolveFollowedSubtopicIds(taxonomy, {
@@ -112,6 +116,13 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
     if (followedSubtopicIds.length === 0) {
       return { stories: [], nextCursor: null };
     }
+
+    const localNewsTopic = taxonomy.find(
+      (topic) => topic.id === "local-news" || topic.name === "Local News",
+    );
+    localNewsSubtopicIds = new Set(
+      (localNewsTopic?.subtopics ?? []).map((subtopic) => subtopic.id),
+    );
   }
 
   const queries = [Query.equal("status", "ready")];
@@ -122,30 +133,80 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
 
   queries.push(Query.orderDesc("publishedAt"));
 
-  if (input.cursor) {
-    queries.push(Query.cursorAfter(input.cursor));
+  const ids = getAppwriteIds();
+  const tables = getReadTablesDB();
+  const names: TaxonomyNames = { topicNames, subtopicNames };
+  const chunkSize = input.view === "for-you" ? 100 : limit + 1;
+  const maxScanIterations = input.view === "for-you" ? 10 : 1;
+  const collected: { story: FeedStory; rowId: string }[] = [];
+  let scanCursor = input.cursor;
+  let exhausted = false;
+
+  for (let iteration = 0; iteration < maxScanIterations; iteration += 1) {
+    if (collected.length > limit || exhausted) {
+      break;
+    }
+
+    const pageQueries = [...queries];
+
+    if (scanCursor) {
+      pageQueries.push(Query.cursorAfter(scanCursor));
+    }
+
+    pageQueries.push(Query.limit(chunkSize));
+
+    const result = await tables.listRows({
+      databaseId: ids.databaseId,
+      tableId: ids.collections.stories,
+      queries: pageQueries,
+    });
+    const rows = result.rows;
+
+    if (rows.length === 0) {
+      exhausted = true;
+      break;
+    }
+
+    for (const row of rows) {
+      const record = row as unknown as Record<string, unknown>;
+      const story = mapStoryRow(record, names);
+
+      if (!story) {
+        continue;
+      }
+
+      const subtopicId = typeof record.subtopicId === "string" ? record.subtopicId : "";
+
+      if (
+        localNewsSubtopicIds.has(subtopicId) &&
+        !matchesLocalNewsRegion(
+          typeof record.region === "string" ? record.region : null,
+          readerRegion,
+        )
+      ) {
+        continue;
+      }
+
+      collected.push({ story, rowId: row.$id });
+
+      if (collected.length > limit) {
+        break;
+      }
+    }
+
+    scanCursor = rows[rows.length - 1].$id;
+
+    if (rows.length < chunkSize) {
+      exhausted = true;
+    }
   }
 
-  queries.push(Query.limit(limit + 1));
-
-  const ids = getAppwriteIds();
-  const result = await getReadTablesDB().listRows({
-    databaseId: ids.databaseId,
-    tableId: ids.collections.stories,
-    queries,
-  });
-
-  const rows = result.rows.slice(0, limit);
-  const names: TaxonomyNames = { topicNames, subtopicNames };
-  const stories = rows.flatMap((row) => {
-    const story = mapStoryRow(row as unknown as Record<string, unknown>, names);
-    return story ? [story] : [];
-  });
-  const hasMore = result.rows.length > limit;
-  const lastRow = rows[rows.length - 1];
+  const pageEntries = collected.slice(0, limit);
+  const hasMore = collected.length > limit;
+  const lastEntry = pageEntries[pageEntries.length - 1];
 
   return {
-    stories,
-    nextCursor: hasMore && lastRow ? lastRow.$id : null,
+    stories: pageEntries.map((entry) => entry.story),
+    nextCursor: hasMore && lastEntry ? lastEntry.rowId : null,
   };
 }

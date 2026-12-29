@@ -7,6 +7,7 @@ export type SourceRow = {
   kind: SourceKind | string;
   siteUrl: string;
   defaultSubtopicId: string;
+  region?: string | null;
   logoUrl?: string | null;
   active: boolean;
   lastFetchedAt?: string | null;

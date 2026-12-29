@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { SignOutButton } from "@/components/layout/sign-out-button";
+import { LocalRegionSetting } from "@/components/settings/local-region-setting";
 import { TopicPicker } from "@/components/topics/topic-picker";
 import { buttonVariants } from "@/components/ui/button";
 import { requireOnboardedUser } from "@/lib/preferences/server";
@@ -45,6 +46,10 @@ export default async function SettingsPage() {
               Choose the desks in your daily edition. Open a topic to follow only the subtopics you
               want.
             </p>
+            <LocalRegionSetting
+              initialRegion={preferences.localRegion}
+              initialLabel={preferences.localRegionLabel}
+            />
           </div>
 
           <TopicPicker

@@ -3,6 +3,7 @@ import { Client, TablesDB } from "node-appwrite";
 import { z } from "zod";
 
 import { resolveAppwriteIds } from "../src/lib/appwrite/ids";
+import { isLocalRegion } from "../src/lib/preferences/regions";
 import { SOURCE_SEED } from "./seed-data/sources";
 import { TAXONOMY_SEED } from "./seed-data/taxonomy";
 
@@ -84,6 +85,9 @@ function validateSeed() {
       (!Number.isInteger(source.maxAgeHours) || source.maxAgeHours < 1 || source.maxAgeHours > 8760)
     ) {
       throw new Error(`Invalid maxAgeHours for "${source.id}".`);
+    }
+    if (source.region !== undefined && !isLocalRegion(source.region)) {
+      throw new Error(`Unknown region "${source.region}" for "${source.id}".`);
     }
 
     const topicId = topicBySubtopic.get(source.defaultSubtopicId);
@@ -172,6 +176,7 @@ async function main() {
       kind: source.kind,
       siteUrl: source.siteUrl,
       defaultSubtopicId: source.defaultSubtopicId,
+      ...(source.region !== undefined ? { region: source.region } : {}),
       ...(source.maxAgeHours !== undefined ? { maxAgeHours: source.maxAgeHours } : {}),
     };
     const exists = await rowExists(tables, ids.databaseId, ids.collections.sources, source.id);

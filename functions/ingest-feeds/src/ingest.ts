@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { ID, Query, type TablesDB } from "node-appwrite";
 
 import { extractGoogleNewsCandidates } from "./adapters/googleNews.js";
@@ -18,6 +20,7 @@ export type IngestConfig = {
   databaseId: string;
   sourcesTableId: string;
   storiesTableId: string;
+  preferencesTableId: string;
   itemLimit: number;
   maxAgeHours: number;
   feedTimeoutMs: number;
@@ -98,6 +101,7 @@ export function resolveIngestConfig(
     databaseId: env.APPWRITE_DATABASE_ID?.trim() || "news_digest",
     sourcesTableId: env.APPWRITE_SOURCES_COLLECTION_ID?.trim() || "sources",
     storiesTableId: env.APPWRITE_STORIES_COLLECTION_ID?.trim() || "stories",
+    preferencesTableId: env.APPWRITE_PREFERENCES_COLLECTION_ID?.trim() || "preferences",
     itemLimit: positiveInt(env.FEED_ITEM_LIMIT, 8, 1, 50),
     maxAgeHours: positiveInt(env.MAX_AGE_HOURS, 48, 1, 720),
     feedTimeoutMs: positiveInt(env.FETCH_TIMEOUT_MS, 15_000, 1_000, 120_000),
@@ -155,11 +159,14 @@ function buildStoryData(
   urlHash: string,
   nowIso: string,
 ) {
+  const sourceRegion = typeof source.region === "string" ? source.region.trim() : "";
+
   return {
     url: candidate.url,
     urlHash,
     sourceId: source.$id,
     sourceName: candidate.sourceName,
+    ...(sourceRegion ? { region: sourceRegion.slice(0, 40) } : {}),
     title: candidate.title,
     ...(candidate.rawExcerpt ? { rawExcerpt: candidate.rawExcerpt } : {}),
     ...(candidate.imageUrl ? { imageUrl: candidate.imageUrl } : {}),
@@ -227,6 +234,172 @@ async function updateSourceRow(
   }
 }
 
+const LOCAL_NEWS_SUBTOPIC_ID = "local-news-city";
+const DEFAULT_LOCAL_REGION = "india";
+const LOCAL_REGION_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+function localRegionDisplayLabel(region: string): string {
+  return region
+    .split("-")
+    .filter(Boolean)
+    .map((part) => `${part[0]?.toUpperCase() ?? ""}${part.slice(1)}`)
+    .join(" ")
+    .slice(0, 120);
+}
+
+function localSourceRowId(region: string): string {
+  if (region.length <= 23) {
+    return `google-local-${region}`;
+  }
+
+  const hash = createHash("sha256").update(region).digest("hex").slice(0, 6);
+  return `google-local-${region.slice(0, 16)}-${hash}`;
+}
+
+async function loadReaderLocalRegions(
+  tables: IngestTables,
+  config: IngestConfig,
+): Promise<Map<string, string>> {
+  const regions = new Map<string, string>();
+  const pageSize = 100;
+
+  for (let offset = 0; offset < 1000; offset += pageSize) {
+    const result = await tables.listRows({
+      databaseId: config.databaseId,
+      tableId: config.preferencesTableId,
+      queries: [Query.limit(pageSize), Query.offset(offset)],
+    });
+
+    for (const row of result.rows as unknown as {
+      localRegion?: unknown;
+      localRegionLabel?: unknown;
+    }[]) {
+      const region = typeof row.localRegion === "string" ? row.localRegion.trim() : "";
+
+      if (!region || region === DEFAULT_LOCAL_REGION || !LOCAL_REGION_SLUG_PATTERN.test(region)) {
+        continue;
+      }
+
+      const rawLabel = typeof row.localRegionLabel === "string" ? row.localRegionLabel.trim() : "";
+
+      regions.set(region, rawLabel ? rawLabel.slice(0, 120) : localRegionDisplayLabel(region));
+    }
+
+    if (result.rows.length < pageSize) {
+      break;
+    }
+  }
+
+  return regions;
+}
+
+/**
+ * Readers can pick any Indian city in Settings; create the city's Google News
+ * RSS source on demand so it starts producing region-tagged Local News stories.
+ */
+async function ensureReaderLocalSources(
+  tables: IngestTables,
+  config: IngestConfig,
+  sources: SourceRow[],
+  log: (line: string) => void,
+  error: (line: string) => void,
+): Promise<void> {
+  let wanted: Map<string, string>;
+
+  try {
+    wanted = await loadReaderLocalRegions(tables, config);
+  } catch (preferencesError) {
+    error(
+      JSON.stringify({
+        event: "local_regions_read_error",
+        error: safeErrorMessage(preferencesError),
+      }),
+    );
+    return;
+  }
+
+  if (wanted.size === 0) {
+    return;
+  }
+
+  const existingRegions = new Set(
+    sources
+      .filter((source) => source.kind === "google_news" && source.active !== false)
+      .map((source) => (typeof source.region === "string" ? source.region.trim() : ""))
+      .filter((region) => region.length > 0),
+  );
+
+  for (const [region, label] of wanted) {
+    if (existingRegions.has(region)) {
+      continue;
+    }
+
+    const rowId = localSourceRowId(region);
+    const name = `Google News · Local · ${label}`.slice(0, 120);
+    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(`${label} local news`)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const sourceData = {
+      name,
+      feedUrl,
+      kind: "google_news",
+      siteUrl: "https://news.google.com/",
+      defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
+      region,
+      active: true,
+    };
+
+    try {
+      await tables.createRow({
+        databaseId: config.databaseId,
+        tableId: config.sourcesTableId,
+        rowId,
+        data: sourceData,
+      });
+    } catch (createError) {
+      if (!isAlreadyExistsError(createError)) {
+        error(
+          JSON.stringify({
+            event: "local_source_create_error",
+            region,
+            error: safeErrorMessage(createError),
+          }),
+        );
+        continue;
+      }
+
+      try {
+        await tables.updateRow({
+          databaseId: config.databaseId,
+          tableId: config.sourcesTableId,
+          rowId,
+          data: sourceData,
+        });
+      } catch (updateError) {
+        error(
+          JSON.stringify({
+            event: "local_source_update_error",
+            region,
+            error: safeErrorMessage(updateError),
+          }),
+        );
+        continue;
+      }
+    }
+
+    sources.push({
+      $id: rowId,
+      name,
+      feedUrl,
+      kind: "google_news",
+      siteUrl: "https://news.google.com/",
+      defaultSubtopicId: LOCAL_NEWS_SUBTOPIC_ID,
+      region,
+      active: true,
+    });
+    existingRegions.add(region);
+    log(JSON.stringify({ event: "local_source_created", region, sourceId: rowId }));
+  }
+}
+
 export async function runIngestion(options: RunIngestionOptions): Promise<IngestRunSummary> {
   const { tables, config } = options;
   const now = options.now ?? new Date();
@@ -242,6 +415,8 @@ export async function runIngestion(options: RunIngestionOptions): Promise<Ingest
   });
 
   let sources = sourceRows.rows as unknown as SourceRow[];
+
+  await ensureReaderLocalSources(tables, config, sources, log, error);
 
   if (options.sourceId) {
     sources = sources.filter((source) => source.$id === options.sourceId);

@@ -1,4 +1,5 @@
 import type { CatalogTopic } from "@/lib/preferences/selection";
+import { DEFAULT_LOCAL_REGION } from "@/lib/preferences/regions";
 
 export type FollowedSelection = {
   topicIds: readonly string[];
@@ -35,4 +36,24 @@ export function resolveFollowedSubtopicIds(
   }
 
   return subtopicIds;
+}
+
+/**
+ * Local News stories are tagged with the region of the source that produced
+ * them; legacy/untagged local stories belong to the default All India edition.
+ */
+export function matchesLocalNewsRegion(
+  storyRegion: string | null | undefined,
+  readerRegion: string | null | undefined,
+): boolean {
+  const storyValue =
+    typeof storyRegion === "string" && storyRegion.trim() !== ""
+      ? storyRegion.trim()
+      : DEFAULT_LOCAL_REGION;
+  const readerValue =
+    typeof readerRegion === "string" && readerRegion.trim() !== ""
+      ? readerRegion.trim()
+      : DEFAULT_LOCAL_REGION;
+
+  return storyValue === readerValue;
 }

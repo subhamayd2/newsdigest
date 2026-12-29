@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { getCurrentUser, getServerAuthHelpers } from "@/lib/appwrite/auth-server";
 import { getAppwriteIds } from "@/lib/appwrite/server";
+import { isLocalRegionSlug } from "@/lib/preferences/regions";
 import {
   normalizeSelection,
   ONBOARDING_MAX_TOPICS,
@@ -25,6 +26,14 @@ export type SavePreferencesResult = { ok: true } | { ok: false; error: string };
 const selectionSchema = z.object({
   topicIds: z.array(z.string().trim().min(1).max(36)).max(50),
   subtopicIds: z.array(z.string().trim().min(1).max(36)).max(150),
+});
+
+const localRegionSchema = z.object({
+  region: z
+    .string()
+    .trim()
+    .refine((value) => isLocalRegionSlug(value), { message: "Invalid local region." }),
+  label: z.string().trim().min(1).max(120),
 });
 
 function isNotFoundError(error: unknown): boolean {
@@ -139,5 +148,61 @@ export async function savePreferences(input: SavePreferencesInput): Promise<Save
       error instanceof Error ? error.message : String(error),
     );
     return { ok: false, error: "We couldn't save your topics. Try again." };
+  }
+}
+
+export async function updateLocalRegion(input: {
+  region: string;
+  label: string;
+}): Promise<SavePreferencesResult> {
+  const parsed = localRegionSchema.safeParse(input);
+
+  if (!parsed.success) {
+    return { ok: false, error: "Choose a valid Local News region." };
+  }
+
+  try {
+    const user = await getCurrentUser();
+
+    if (!user) {
+      return { ok: false, error: "Your session has expired. Sign in again to change your region." };
+    }
+
+    const preferences = await getPreferencesForUser(user.$id);
+
+    if (!preferences || !preferences.onboardingCompletedAt) {
+      return { ok: false, error: "Finish onboarding before changing your region." };
+    }
+
+    const session = await getServerAuthHelpers().createSessionClient();
+
+    if (!session) {
+      return { ok: false, error: "Your session has expired. Sign in again to change your region." };
+    }
+
+    const ids = getAppwriteIds();
+    const tables = new TablesDB(session.client);
+
+    await tables.updateRow({
+      databaseId: ids.databaseId,
+      tableId: ids.collections.preferences,
+      rowId: user.$id,
+      data: {
+        localRegion: parsed.data.region,
+        localRegionLabel: parsed.data.label,
+        updatedAt: new Date().toISOString(),
+      },
+    });
+
+    revalidatePath("/settings");
+    revalidatePath("/");
+
+    return { ok: true };
+  } catch (error) {
+    console.error(
+      "Failed to save local region:",
+      error instanceof Error ? error.message : String(error),
+    );
+    return { ok: false, error: "We couldn't save your region. Try again." };
   }
 }

@@ -18,6 +18,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   let view: FeedView = "top";
   let topicIds: string[] = [];
   let subtopicIds: string[] = [];
+  let localRegion: string | null = null;
 
   if (user) {
     const preferences = await getPreferencesForUser(user.$id);
@@ -29,12 +30,14 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     view = rawView === "top" ? "top" : "for-you";
     topicIds = preferences.topicIds;
     subtopicIds = preferences.subtopicIds;
+    localRegion = preferences.localRegion;
   }
 
   const initialPage = await getFeedPage({
     view,
     topicIds,
     subtopicIds,
+    localRegion,
     limit: FEED_PAGE_SIZE,
   });
 

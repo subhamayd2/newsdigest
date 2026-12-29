@@ -134,7 +134,7 @@ flowchart LR
 
 This gives 15 top-level topics and 61 subtopics (5 under India, 4 under each other topic) — comfortably under Appwrite's IN-list limit. Some topics intentionally overlap (AI vs. Technology, Startups vs. Business/Technology); the classification prompt carries precedence rules ("classify by primary subject; prefer AI/Startups when that is the core subject") plus topic descriptions/keywords. Each topic and subtopic gets `name`, `slug`, a short `description`, and (for subtopics) classifier `keywords`. Taxonomy is admin-curated; there is no user-facing topic creation in v1.
 
-**Local News** is deployment-scoped: the seed defines the target city/region (Google News local query feeds and local publisher RSS). Sources mapped to Local News carry a Local News default subtopic, which is a strong prior for the classifier so local stories stay under Local News. Confirm the city/region before seeding; the default seed uses an India-level local mix until then.
+**Local News** is per reader: Settings stores `localRegion` / `localRegionLabel` (device location or city autocomplete; All India default). Sources and stories carry a `region` slug; `ingest-feeds` creates a region-scoped Google News source on demand for cities readers select; the For You feed shows Local News stories matching the reader's region. Sources mapped to Local News carry a Local News default subtopic as the classifier prior.
 
 **Selection semantics**
 - Onboarding and Settings present the 15 top-level topics. Onboarding requires **1–5 topics**; later in Settings the reader can follow **any number of topics** (at least 1). A selected topic includes all its subtopics by default (including subtopics added later).
@@ -255,6 +255,8 @@ Document ID = the user's Appwrite Auth user ID (one preferences row per user).
 |---|---|---|---|
 | topicIds | string[] | no | Whole-topic follows |
 | subtopicIds | string[] | no | Specific subtopic follows |
+| localRegion | string(40) | no | Local News region slug (`india` default or city-state slug) |
+| localRegionLabel | string(120) | no | Display name for the selected region |
 | onboardingCompletedAt | datetime | no | Set when onboarding is completed |
 | updatedAt | datetime | yes | |
 
@@ -300,7 +302,7 @@ Document ID = the user's Appwrite Auth user ID (one preferences row per user).
 
 ### 8.2 `process-stories` (scheduled worker)
 
-**Trigger:** hourly in the deployed v1 (`interval: 60` is the minimum Appwrite's current plan allows), with batch size 40, concurrency 3, and a 150-second run budget so in-flight work finishes inside the 300-second Function timeout. Manual execution for testing and backlog runs.
+**Trigger:** hourly in the deployed v1 (`interval: 60` is the minimum Appwrite's current plan allows), with batch size 80 (raised from 40 on 2026-12-30), concurrency 3, and a 150-second run budget so in-flight work finishes inside the 300-second Function timeout. Manual execution for testing and backlog runs.
 
 **Queue handling**
 1. At the start of a run, reclaim `processing` stories whose `processingStartedAt` is older than the stale threshold (e.g., 10 minutes) by resetting them to `pending` (this run can pick them up again).
@@ -546,7 +548,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 
 ### Current status and open follow-ups (2026-12-29)
 
-- **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 40, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
+- **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 80, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
 - **Data snapshot (17:23 UTC):** 809 stories — 71 ready (20 fixtures + 51 LLM-processed), 626 pending, 112 failed. The ready set covers 44 RSS, 7 Hacker News Algolia, and the 20 fixtures. Pending: 493 RSS, 117 Google News, 16 Hacker News. Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
 - **Validation:** the six-model summary comparison is in README; Jev 1.16 classification validation published 19/19 stories (15 direct choices, 4 source-default fallbacks).
 - **Open follow-ups:** Google News link resolution was implemented on 2026-12-30 (decode via batchexecute, skip unresolved, backfill existing rows) — redeploy `ingest-feeds` and optionally clean up 11 leftover duplicate rows; keep the hourly backlog and batch/runtime under review; confirm the Local News target region; monitor Jev confidence/fallback rate and consider recording classification model/confidence per story. M5 (reels feed) is complete; M6 (saves and sharing) is next, followed by M7.
@@ -605,7 +607,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 **Function `process-stories`**
 - `APPWRITE_DATABASE_ID`, `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_SOURCES_COLLECTION_ID`, `APPWRITE_TOPICS_COLLECTION_ID`, `APPWRITE_SUBTOPICS_COLLECTION_ID`, `APPWRITE_ENDPOINT`
 - `LLM_PROVIDER=openrouter` (fixed for v1), `LLM_API_KEY` (OpenRouter key), `LLM_MODEL` (`google/gemini-2.5-flash-lite` summaries), `LLM_CLASSIFY_MODEL` (`typesafe/jev-1.16` classification), optional `LLM_BASE_URL` (default `https://openrouter.ai/api/v1`), `LLM_TIMEOUT_MS`, `LLM_MAX_OUTPUT_TOKENS`
-- `PROCESS_BATCH_SIZE` (40), `PROCESS_CONCURRENCY` (3), `PROCESS_RUN_BUDGET_MS` (150000), `MAX_ATTEMPTS` (5), `STALE_LOCK_MINUTES` (10), `CLASSIFY_CONFIDENCE_THRESHOLD` (0.6), `FETCH_TIMEOUT_MS` (15000), `CLASSIFY_MAX_CHARS` (2000), `SUMMARIZE_MAX_CHARS` (20000), `ARTICLE_USER_AGENT`
+- `PROCESS_BATCH_SIZE` (80), `PROCESS_CONCURRENCY` (3), `PROCESS_RUN_BUDGET_MS` (150000), `MAX_ATTEMPTS` (5), `STALE_LOCK_MINUTES` (10), `CLASSIFY_CONFIDENCE_THRESHOLD` (0.6), `FETCH_TIMEOUT_MS` (15000), `CLASSIFY_MAX_CHARS` (2000), `SUMMARIZE_MAX_CHARS` (20000), `ARTICLE_USER_AGENT`
 - Runtime-provided by Appwrite: endpoint, project ID, Function dynamic key
 
 `LLM_MODEL` must be a text-generation model and `LLM_CLASSIFY_MODEL` must be a Jev decisions model (for example `typesafe/jev-1.16`); `typesafe/jev-router` is not used.
@@ -614,4 +616,4 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 
 ## 17. Next step
 
-M0–M5 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, and the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation. Google News links are resolved during ingestion and existing rows were backfilled; `ingest-feeds` is redeployed. The next milestone is M6 (saves and sharing). Before or alongside M6: manual iOS/Android device check of the feed, watch the hourly backlog, and confirm the Local News target region. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
+M0–M5 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, and the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation. Google News links are resolved during ingestion and existing rows were backfilled; `ingest-feeds` is redeployed. The next milestone is M6 (saves and sharing). Before or alongside M6: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
