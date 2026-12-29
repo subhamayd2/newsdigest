@@ -161,6 +161,7 @@ export function Feed({
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
+  const restoreSnapRef = useRef<(() => void) | null>(null);
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -292,6 +293,7 @@ export function Feed({
 
       drag.active = true;
       setDragging(true);
+      restoreSnapRef.current?.();
       scroller.style.scrollSnapType = "none";
       scroller.style.userSelect = "none";
     }
@@ -328,24 +330,91 @@ export function Feed({
     }
 
     setDragging(false);
-    scroller.style.scrollSnapType = "";
     scroller.style.userSelect = "";
 
     const cardHeight = scroller.clientHeight || 1;
     const totalDelta = drag.startY - event.clientY;
-    const far = Math.abs(totalDelta) >= Math.min(72, cardHeight * 0.2);
+    const far = Math.abs(totalDelta) >= cardHeight * 0.2;
     const fast = Math.abs(drag.velocity) >= 0.45 && Math.abs(totalDelta) >= 16;
     const direction = !cancelled && (far || fast) ? (totalDelta > 0 ? 1 : -1) : 0;
     const targetIndex = Math.min(
       Math.max(stories.length - 1, 0),
       Math.max(0, drag.startIndex + direction),
     );
+    const targetTop = targetIndex * cardHeight;
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    scroller.scrollTo({
-      top: targetIndex * cardHeight,
-      behavior: reduceMotion ? "auto" : "smooth",
-    });
+    // Keep scroll-snap disabled while the card settles so re-enabling mandatory
+    // snap does not jump back to the origin before the animation finishes.
+    restoreSnapRef.current?.();
+    let restored = false;
+    let rafId = 0;
+
+    const restoreSnap = () => {
+      if (restored) {
+        return;
+      }
+
+      restored = true;
+      window.cancelAnimationFrame(rafId);
+      if (restoreSnapRef.current === restoreSnap) {
+        restoreSnapRef.current = null;
+      }
+      scroller.style.scrollSnapType = "";
+    };
+
+    restoreSnapRef.current = restoreSnap;
+
+    if (reduceMotion || Math.abs(targetTop - scroller.scrollTop) < 1) {
+      scroller.scrollTo({ top: targetTop, behavior: "auto" });
+      restoreSnap();
+      return;
+    }
+
+    scroller.scrollTo({ top: targetTop, behavior: "smooth" });
+
+    const startTop = scroller.scrollTop;
+    let lastTop = startTop;
+    let moved = false;
+    let stableFrames = 0;
+    const startedAt = performance.now();
+
+    const settle = () => {
+      if (restored) {
+        return;
+      }
+
+      const top = scroller.scrollTop;
+
+      if (!moved) {
+        if (Math.abs(top - startTop) < 1) {
+          if (performance.now() - startedAt > 900) {
+            restoreSnap();
+            return;
+          }
+
+          rafId = window.requestAnimationFrame(settle);
+          return;
+        }
+
+        moved = true;
+        lastTop = top;
+      } else if (Math.abs(top - lastTop) < 1) {
+        stableFrames += 1;
+      } else {
+        stableFrames = 0;
+        lastTop = top;
+      }
+
+      if (stableFrames >= 3 || performance.now() - startedAt > 1200) {
+        restoreSnap();
+        return;
+      }
+
+      rafId = window.requestAnimationFrame(settle);
+    };
+
+    rafId = window.requestAnimationFrame(settle);
   }
 
   const refreshFeed = useCallback(async () => {
