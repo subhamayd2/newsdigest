@@ -2,9 +2,11 @@
 
 A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (1–5 of 15), and saved to Appwrite.
 
-The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md). This repository is currently at **M4 — LLM chain**.
+The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M4 are complete; M5 (reels feed) is next.**
 
-## What is in place (M4)
+**Current status (2026-12-29 17:23 UTC):** `ingest-feeds` and `process-stories` are deployed in Appwrite and enabled hourly. Data snapshot: **809 stories — 71 ready (20 fixture + 51 LLM-processed), 626 pending, 112 failed**; 110 of the failures are unresolved Google News links blocked by `robots.txt` (no LLM call was made). Counts move hourly; see [HANDOFF.md](./HANDOFF.md) for the full state.
+
+## What is in place (M0–M4)
 
 - Next.js 16 (App Router, TypeScript), Tailwind CSS v4, and shadcn/ui (Base UI, dark-first theme).
 - Editorial design system (warm ink and newsprint paper, a scarce ember accent, Fraunces display type, Geist UI type) applied across auth and the app shell.
@@ -58,7 +60,7 @@ Auth and preferences notes: password-reset and other Appwrite emails require an 
 - Next.js 16.5, React 19, TypeScript
 - Tailwind CSS 4, shadcn/ui (`base-nova` preset, Base UI)
 - Appwrite: Auth (`@appwrite.io/react` SSR handlers + `@tanstack/react-query`), Databases (TablesDB API via `node-appwrite` 33.x), and Functions
-- OpenRouter — LLM calls only from the deployed `process-stories` Function
+- OpenRouter — Jev 1.16 classification and Gemini 2.5 Flash Lite summaries, called only from the deployed `process-stories` Function
 
 ## Prerequisites
 
@@ -210,6 +212,7 @@ scripts/seed-data/stories.ts   20 development fixture stories
 scripts/ingest-feeds.ts        Local manual ingestion runner
 scripts/reprocess-stories.ts   Admin reset of stories back to pending
 scripts/check-env.ts           Runtime env check
+HANDOFF.md                     Current status, issue history, and pending work
 PLAN.md                        Product + engineering plan
 DESIGN_SYSTEM.md               Visual tokens, typography, components and UI rules
 ```

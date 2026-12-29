@@ -1,0 +1,138 @@
+# News Digest — Handoff
+
+**As of:** 2026-12-29 17:23 UTC (22:53 IST)
+**Repository:** [github.com/subhamayd2/newsdigest](https://github.com/subhamayd2/newsdigest) — `master` is the local and default branch
+**Appwrite project:** `6b3368560037c4ad31a5` at `https://sgp.cloud.appwrite.io/v1`, database `news_digest`
+**Current state:** M0–M4 are complete; both backend Functions are deployed; M5 (reels feed) is next
+**Models:** classification `typesafe/jev-1.16` (OpenRouter Decisions API); summaries `google/gemini-2.5-flash-lite` (OpenRouter Chat Completions)
+
+## 1. What we have done so far
+
+### M0 — Foundations
+
+- Scaffolded Next.js 16 (App Router, TypeScript), Tailwind CSS v4, and shadcn/ui (Base UI).
+- Added `.env.example`, lazy Zod environment validation (`src/lib/env-schema.ts`, `src/lib/env.ts`), and Appwrite SDK clients.
+- Built the declarative TablesDB schema and idempotent provisioner: `scripts/appwrite-schema.ts`, `scripts/setup-appwrite.ts`.
+- Default tables: `topics`, `subtopics`, `sources`, `stories`, `preferences`, `bookmarks`.
+
+### M1 — Auth
+
+- Implemented Appwrite Auth through the official `@appwrite.io/react` Next.js SSR integration:
+  - `/login`, `/signup`, `/forgot-password`, `/reset-password`.
+  - SSR auth handler at `src/app/api/appwrite/[...appwrite]/route.ts`.
+  - Session provider and server helpers (`getCurrentUser` / `requireUser`).
+  - Route protection in `src/proxy.ts` for `/onboarding`, `/settings`, and `/saved`; signed-in users without completed onboarding are sent to `/onboarding`.
+- Added inline errors, account menu, and sign-out.
+- Working local test account from the user (`test@gmail.com`) is still in Appwrite; do not delete it or its preferences.
+
+### M2 — Onboarding, settings, and preferences
+
+- Seeded 15 topics and 61 subtopics with descriptions and keywords (`npm run seed:taxonomy`).
+- Built the shared topic picker used by `/onboarding` and `/settings`: select 1–5 topics, optional subtopic narrowing, sixth topic blocked, continue/save disabled until valid.
+- Added the preference Server Action with active-only ID validation, deduplication, whole-topic vs narrowed-subtopic storage, and owner-scoped rows.
+- Added onboarding guards and preference selection unit coverage.
+
+### M3 — Ingestion
+
+- Seeded 47 active free sources: 15 Google News, 2 Hacker News Algolia, and 30 direct RSS/Atom feeds across general news, India/local, business, personal finance, health, science, climate, sports, entertainment, education, lifestyle, and technology.
+- Each source has a valid `defaultSubtopicId`; low-frequency sources can set `maxAgeHours` (React HN uses 720h, HackerRank blog uses 1440h).
+- Implemented `functions/ingest-feeds` with RSS/Atom, Google News, and Hacker News Algolia adapters; URL canonicalization and SHA-256 deduplication; excerpt/image extraction; per-source isolation; rate-limit cooldown; structured logs.
+- Deployed `ingest-feeds` hourly in Appwrite with `rows.read` / `rows.write` scopes, a 120-second timeout, and a prebuilt Node 22 bundle.
+- Added `scripts/ingest-feeds.ts` / `npm run ingest:feeds` for local single-source or full runs.
+- Seeded 20 development fixture stories across all 15 topics for feed UI work (`npm run seed:stories`).
+
+### Design system
+
+- Established and applied the “night editor’s desk” visual system: ink/paper palette, scarce ember accent, Fraunces display type, Geist UI type, paper digest card and story rail. The contract lives in `DESIGN_SYSTEM.md` and `src/app/globals.css`.
+
+### M4 — LLM chain
+
+- Implemented `functions/process-stories` with:
+  - **Extraction:** robots.txt check, 15-second fetch timeout, Readability via jsdom, `og:image` capture, 300-character minimum, fallback to the feed excerpt when it is at least 300 characters, SHA-256 content hash. Full article bodies are never stored.
+  - **Classification:** Jev 1.16 `choice` question through OpenRouter’s `/api/v1/decisions` endpoint, with the active 61 subtopics as criteria and product rules in the question instructions. Invalid, refused, or low-confidence choices fall back to the source’s default subtopic.
+  - **Summarization:** Gemini 2.5 Flash Lite via Chat Completions with JSON-object mode, temperature 0.1, 1200 max output tokens, strict Zod validation (TLDR ≤ 240 chars; 2–3 key points ≤ 120 chars each; no empty/duplicate points), and one repair attempt. Summary failure becomes a permanent story failure.
+  - **Queue handling:** claim via `pending → processing → ready/failed/pending`; attempts; stale-lock reclaim after 10 minutes; backoff of 1/5/15/60 minutes; max 5 attempts; 150-second per-run processing budget; concurrency 3; batch size 40.
+  - **Fail-fast config errors:** OpenRouter auth/credit/model errors stop further LLM work and release the current story without consuming an attempt.
+  - **Observability:** structured per-story and run logs with `classificationModel`, split classification tokens, total tokens, duration, attempts, content source, classification source, and error codes.
+- Added `scripts/reprocess-stories.ts` / `npm run reprocess:stories` to reset selected stories (`--ids=…` or `--source-id=…`, optional `--limit`, `--dry-run`) back to `pending` and clear generated fields.
+- Deployed `process-stories` hourly with `rows.read` / `rows.write` scopes, a 300-second timeout, and Appwrite env variables for database IDs, `APPWRITE_ENDPOINT`, `LLM_PROVIDER=openrouter`, `LLM_MODEL`, `LLM_CLASSIFY_MODEL`, `LLM_API_KEY` (secret), and the processing limits. The active deployment at handoff was `6b33e6dcaab525f06779`.
+- Model selection and live validation:
+  - Six cheap chat models were evaluated as a single chain on three representative stories: a Guardian Environment ecocide feature, a Verge Big Tech-policy guide, and a Hindu Business quantum-computing story.
+  - `google/gemini-2.5-flash-lite` was selected for summaries at $0.10 / $0.40 per 1M input/output tokens; it passed 3/3 and measured about $0.00054/story in the single-chain comparison.
+  - `qwen3-30b`, `gpt-oss-20b`, and `mistral-small` failed format/length constraints; `gpt-4.1-nano` and DeepSeek V3.2 were more reliable but misclassified or cost more.
+  - Classification was split to Jev 1.16 at $0.021/M input and $0/M output. On a 19-story validation set, the Jev chain published **19/19** stories: 15 direct Jev choices and 4 low-confidence source-default fallbacks.
+  - Jev used about 3,320 input tokens and 670 output tokens per story (~$0.00007 classification cost/story); Gemini summaries used about 33,800 input and 2,530 output tokens across the 19-story run. Measured combined cost was roughly **$0.00030/story** (~$0.17 for 575 pending stories at the time of validation).
+- Verified format, tests, typecheck, lint, both Function typechecks, schema setup, seed dry-runs, env check, and production build. Current test suite: **43 passing tests**.
+
+### Repository and documentation
+
+- Initialized Git in the project and added `origin https://github.com/subhamayd2/newsdigest.git`; default branch is `master`.
+- Initial commit: `1ec21dd` — `feat: initial News Digest app through M4 (auth, onboarding, ingestion, LLM processing)`. This handoff and the latest README/PLAN updates are in the follow-up commit.
+- `.env.local`, `.dsh/` local agent state, `node_modules`, generated Function bundles, and other build artifacts are ignored. Only placeholder values exist in the committed `.env.example`.
+- Dev server was run on port **3100** because port 3000 was occupied in this environment:
+  `npm run dev -- --port 3100`.
+
+### Live state at 17:23 UTC
+
+- **Sources:** 47 active / 47 total.
+- **Stories:** 809 total — **71 ready**, **626 pending**, **112 failed**.
+  - Ready: 20 fixtures + 51 LLM-processed; by source kind: 44 RSS, 7 Hacker News Algolia, 20 fixtures.
+  - Pending: 493 RSS, 117 Google News, 16 Hacker News Algolia.
+  - Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
+- Both `ingest-feeds` and `process-stories` are enabled on hourly Appwrite schedules (Appwrite’s current plan minimum is 60 minutes). Counts change as those jobs run.
+
+## 2. Issues we had and their solutions
+
+| Issue                                                                                                                                      | Solution reached                                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Next.js 16 + Appwrite auth forms could submit before hydration and behave differently during SSR                                           | Auth forms use `method="post"` and stay disabled until hydrated via `src/lib/hooks/use-hydrated.ts`; feedback/errors are inline; the official Appwrite SSR handler is used.                                                                                                                                                                                                                          |
+| Reddit’s unauthenticated RSS endpoints returned 404/429 from both local and Appwrite Cloud networks                                        | Removed all Reddit sources and candidates, dropped the `reddit` schema kind, and replaced the coverage with Hacker News Algolia plus additional direct RSS publishers.                                                                                                                                                                                                                               |
+| Several publisher feeds were blocked or rate-limited (Indian Express 403, Guardian intermittent 403, Google News bursts of 429)            | Added per-source isolation and a rate-limit cooldown; replaced persistently blocked Indian Express feeds with The Hindu/Mint sections; kept Guardian as best-effort; Google News enters cooldown on 429.                                                                                                                                                                                             |
+| Unresolved Google News RSS links cannot be processed                                                                                       | Identified but **not yet solved**. The Google News links point at `news.google.com/rss/articles/...`; Google’s robots.txt disallows them and the feed excerpts are usually too short, so the worker permanently marks them `robots_disallowed` without LLM calls (110 failures at the snapshot). Options are resolving publisher links during ingestion or disabling unresolved Google News sources. |
+| Choosing a low-cost model failed on format for the cheapest candidates                                                                     | Ran a six-model comparison. gpt-oss-20b returned an empty summary on one story; Mistral-small and qwen3 exceeded the 240/120-character limits after repair; gpt-4.1-nano passed format but misclassified two stories. Gemini 2.5 Flash Lite was selected for summaries.                                                                                                                              |
+| Classification errors with chat models (e.g., a Nigeria story classified under India; an Australian human-interest story under Local News) | Tightened the chat classifier prompt to `m4-v2` (India only for India stories; Local News scoped to the product’s home region; source fallback default; subject-domain rules), then moved classification to Jev 1.16, a typed decision model. Jev produced 15 direct choices and 4 safe source-default fallbacks on the 19-story validation set.                                                     |
+| Confusion between Jev Router and the Jev decision model                                                                                    | `typesafe/jev-router` is a router that picks chat models; it was not used. The deployed classifier is `typesafe/jev-1.16` via OpenRouter’s Decisions API (`/api/v1/decisions`).                                                                                                                                                                                                                      |
+| Appwrite Function schedule minimum is longer than desired                                                                                  | Appwrite’s current plan enforces a 60-minute minimum, so both Functions run hourly. The processing worker uses batch 40, concurrency 3, and a 150-second run budget inside the 300-second timeout.                                                                                                                                                                                                   |
+| Function environment variables are project-wide, so IDs collided with `ingest-feeds`                                                       | Recreated `process-stories` variables under unique IDs (`process-database-id`, `process-stories-table-id`, etc.). Only keys matter on the Function; values and secrets are not in the repo.                                                                                                                                                                                                          |
+| Hosted Appwrite MCP rejects local upload paths for Function deployments; a larger inline base64 bundle was rejected                        | Deploy with inline base64 tar.gz from the Appwrite MCP. Keep the production bundle small: prebuild a minified esbuild bundle, tree-shake the unused chat classifier for the Jev-only build, use an optimized deterministic tar and zopfli gzip. The Jev-only bundle was 12,176 base64 characters and deployed successfully.                                                                          |
+| Setup API key cannot manage Functions                                                                                                      | `APPWRITE_SETUP_API_KEY` has database/rows scopes but no `functions.read/write`; Function deployments and env changes go through the Appwrite Console or the connected Appwrite MCP, not local setup scripts.                                                                                                                                                                                        |
+| A URL-encoded model slug (`openai%2F...`) reached the Function undecoded                                                                   | Query values are now safely URL-decoded, and raw `/` slugs are also accepted by the model allowlist.                                                                                                                                                                                                                                                                                                 |
+| Worker timestamps/backoff could use the run start time rather than the actual completion/failure time                                      | Per-story timestamps now use an injectable clock for claims, completion, and failure; backoff is from failure time. A 150-second run budget stops claiming new stories so in-flight work fits the 300-second Function timeout.                                                                                                                                                                       |
+| Some model outputs were subtly malformed or over length; some LLM calls failed transiently                                                 | One repair pass for summaries; strict Zod validation before publishing; 1/5/15/60-minute retries; config/account errors fail fast without consuming attempts; stale processing locks are reclaimed after 10 minutes.                                                                                                                                                                                 |
+| LLM outputs and provider usage were not sufficient for cost estimation without splitting stages                                            | Per-story logs now record classification model and classification input/output tokens separately; summary tokens are derived from the total. The DB stores combined `llmInputTokens`/`llmOutputTokens` and `llmModel` (summary model).                                                                                                                                                               |
+| Repository had no Git history                                                                                                              | Initialized Git, added the GitHub origin, committed all project files on `master`, and verified GitHub’s default branch is `master`. `.env.local` and local agent state are ignored.                                                                                                                                                                                                                 |
+| Local port 3000 was occupied                                                                                                               | Use `npm run dev -- --port 3100` in this workspace (README quick start still shows the default 3000).                                                                                                                                                                                                                                                                                                |
+| Password-reset email delivery needs an email/SMTP provider                                                                                 | Not configured/confirmed yet; the auth code exists, but Appwrite email/SMTP setup is still required for real password-reset delivery.                                                                                                                                                                                                                                                                |
+
+## 3. What is pending
+
+### Next milestone: M5 — Reels feed
+
+- Build the shared story query for **Top Stories** (all ready stories) and **For You** (stories matching selected topics, with whole-topic vs narrowed-subtopic semantics), newest first.
+- SSR initial page plus `/api/feed` cursor paging using the same query; personalized responses private/no-store, Top Stories cacheable.
+- Client feed with scroll-snap cards, infinite scroll/prefetch/dedupe, loading/error/end/empty states, topic/source/time, TLDR + bullets, external link, save/share actions (where M6 lands), image fallback, AI-summary disclosure.
+- For You / Top Stories switch in the URL, onboarding/sign-in routing, desktop keyboard behavior, reduced motion, mobile viewport testing.
+
+### Product/data follow-ups before or alongside M5
+
+- **Google News handling (highest priority):** 117 Google News candidates were pending and 110 failed rows were `robots_disallowed` at the snapshot. Decide whether to resolve Google News links to publisher URLs during ingestion or disable unresolved Google News sources; otherwise every hourly batch will spend slots marking these dead.
+- **Backlog and throughput:** 626 pending stories at the snapshot. The worker processes up to 40/hour; ingestion adds new candidates hourly. Watch whether the queue drains, consider manual backlog runs, tune batch/concurrency within the 150-second run budget, and consider pruning/expiry for stale or unprocessable candidates.
+- **Jev classification monitoring:** 4 of 19 Jev classifications used the source-default fallback. Spot-check labels (for example, disaster/concert stories can map to Entertainment/Music) and consider tuning the confidence threshold or Jev instructions. Confidence is not currently stored or logged; only the chosen subtopic and source are stored.
+- **Classification provenance:** `stories.llmModel` stores the summary model (Gemini); the Jev classification model and Jev token counts exist in Function logs but not as story columns. Consider adding `classificationModel` / classification confidence (and optionally split token counts) for easier audits.
+- **Prompt/chain versioning:** stored `promptVersion` remains `m4-v2`; Jev classification is configured separately by `LLM_CLASSIFY_MODEL` and is not versioned independently in the DB. Consider bumping/versioning the chain when classification logic changes.
+- **Legacy classifier cleanup:** `functions/process-stories/src/classify.ts` still contains the earlier chat-JSON classification path and its tests; the deployed worker is Jev-only and esbuild tree-shakes the unused path out of the bundle. Decide whether to keep it as a future fallback or remove it.
+- **Local News region:** confirm the target city/region for deployment (currently the India-level local mix). The classifier prompt says “currently the India-level local mix” and the Local News sources follow that assumption.
+- **Near-duplicate stories:** URL-based dedupe is in place; cross-source near-duplicates (for example the same Cameroon concert-crush story from two outlets) are not clustered (non-goal in v1, backlog candidate).
+
+### Later milestones
+
+- **M6 — Saves and sharing:** bookmark Server Action with optimistic UI; `/saved` with remove/empty state; Web Share/clipboard sharing; `/story/[id]` page with metadata and OG tags.
+- **M7 — Hardening and deploy:** responsive/accessibility/performance QA; error boundaries; metadata/robots; production Appwrite project and Functions; production domain/hostname; deploy Next.js (planned Vercel); smoke tests; runbook; configure email/SMTP for password reset.
+- **CI/deployment automation:** repo now lives on GitHub, but there is no CI workflow. Appwrite Function deployment is currently manual (MCP/Console, inline base64) and would benefit from a documented repeatable script or Appwrite CLI flow.
+
+### Quick reference
+
+- Commands: `npm test` (43 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`.
+- Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
+- Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
+- Never commit `.env.local` or secrets; `LLM_API_KEY` lives only in the `process-stories` Function environment. See `README.md`, `PLAN.md`, and `DESIGN_SYSTEM.md` for the full contracts.

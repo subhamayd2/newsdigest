@@ -1,6 +1,6 @@
-# News Digest — Phase 1 Plan (Revision 8)
+# News Digest — Phase 1 Plan (Revision 9)
 
-**Status:** Draft for approval
+**Status:** Active implementation — M0–M4 complete; M5 next (see [HANDOFF.md](./HANDOFF.md))
 **Date:** 2026-12-29
 
 **Revision 5 changes:** finalized the 15-topic list (Local News replaces Auto & Mobility) and switched ingestion to free sources — Google News RSS, Reddit RSS, and direct publisher RSS/Atom — with per-kind source adapters. OpenRouter remains the v1 LLM provider.
@@ -10,6 +10,8 @@
 **Revision 7 changes:** implemented M4 and selected `google/gemini-2.5-flash-lite` from a six-model evaluation (recorded in README). Appwrite's current plan enforces a 60-minute minimum schedule interval, so the deployed worker runs hourly with a 40-story batch, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
 
 **Revision 8 changes:** split the M4 chain: classification now uses `typesafe/jev-1.16` through OpenRouter's Decisions API, while summaries use `google/gemini-2.5-flash-lite`. Jev validation published 19/19 stories; classification costs about $0.00007/story, keeping the full chain near $0.00030/story.
+
+**Revision 9 changes:** recorded the current deployed state (both Functions hourly, 43 passing tests, 809 stories at the 17:23 UTC snapshot), updated milestone and testing status, and documented the unresolved Google News link issue plus M5–M7 follow-ups in the new `HANDOFF.md`.
 
 ## 1. Product summary
 
@@ -33,7 +35,7 @@ Recommended defaults are used throughout this plan unless changed. None of them 
 | D1 | Access + personalization | Public "Top Stories" feed; sign-in to choose topics and get a "For You" feed | Whole app behind sign-in |
 | D2 | Taxonomy | 15 admin-curated top-level topics (chosen by us; list in §6), each with subtopics, seeded into the DB | Different topic list, flat categories, user-created topics |
 | D3 | Selection rules | Select 1–5 topics from the 15; a selected topic includes all its subtopics by default, with optional narrowing to specific subtopics; the 5-topic cap counts distinct parent topics | Subtopic-only selection, unlimited topics |
-| D4 | Summary source material | Fetch the public article page and extract main text; fall back to the RSS excerpt; never store full text | RSS content only |
+| D4 | Summary source material | Fetch the public article page and extract main text; fall back to the RSS excerpt when it is at least 300 characters; never store full text | RSS content only |
 | D5 | Summary format | TLDR (≤ 240 chars) + 2–3 key-point bullets (≤ 120 chars each) | Single paragraph only |
 | D6 | LLM provider + model | OpenRouter for v1: `typesafe/jev-1.16` (Decisions API) for classification and `google/gemini-2.5-flash-lite` (Chat Completions) for summaries; both are configurable through `LLM_CLASSIFY_MODEL` and `LLM_MODEL` | A different provider now, or a fixed model slug before evaluation |
 | D7 | Chain implementation | Explicit stage modules calling OpenRouter's Decisions API (Jev) and Chat Completions API (Gemini) + Zod validation; LangChain.js optional | LangChain.js required |
@@ -43,7 +45,7 @@ Recommended defaults are used throughout this plan unless changed. None of them 
 | D11 | Feed ordering | Newest first within the user's selected topics | Curated/personalized ranking |
 | D12 | News sources (v1) | Free sources only: Google News RSS (topic/query feeds), Hacker News Algolia, and direct publisher/community RSS/Atom; no paid news APIs or source API keys | Paid news API, other free feeds |
 
-**Remaining inputs:** the OpenRouter API key and any preferred model slug (needed only at M4; otherwise the slug is chosen in M4's evaluation) and the target city/region for Local News (default seed uses an India-level local mix until specified). The 15-topic list and the free source strategy are set by us as defaults; swap anything later via the seed scripts.
+**Remaining inputs:** the target city/region for Local News (the default seed uses an India-level local mix until specified). The OpenRouter key and M4 models are configured in the `process-stories` Function: `google/gemini-2.5-flash-lite` for summaries and `typesafe/jev-1.16` for classification. The 15-topic list and free-source strategy are set; swap anything later via the seed scripts.
 
 ## 3. MVP scope
 
@@ -398,7 +400,7 @@ A daily cleanup Function (or worker step) deletes failed candidates older than 7
 
 **Performance** — SSR the first feed page with preferences applied; `priority` image only for the first card; image sizing via `next/image` or a documented alternative if source sites block optimization; private/no-store for personalized pages with index-backed queries; general feed route cacheable with a short TTL; feed JSON kept small (10 cards/page). Target: ingestion to ready within a few minutes, candidate to ready after processing starts within the Function's time budget.
 
-**LLM cost and latency** — OpenRouter model slug selected from the golden-set evaluation (not just price), low temperature, capped input/output tokens, classification before summarization, no LLM calls for duplicates or insufficient content, bounded concurrency and retries, token accounting. Monitor OpenRouter credits and per-run spend during M4.
+**LLM cost and latency** — OpenRouter model slugs selected from the golden-set evaluation (not just price): Jev 1.16 for classification and Gemini 2.5 Flash Lite for summaries. Low temperature, capped input/output tokens, classification before summarization, no LLM calls for duplicates or insufficient content, bounded concurrency and retries, token accounting. Monitor OpenRouter credits and per-run spend; the measured chain cost is about $0.00030/story.
 
 **AI safety and quality** — untrusted article text is data; prompt-injection resistance, no tools, strict schemas, grounding-oriented prompts, optional grounding check, discipline about not summarizing from headlines alone, and an "AI summary" disclosure. Maintain a small golden evaluation set and review before changing prompts/models. Do not present the summary as reporting by the source; always link to the original.
 
@@ -473,31 +475,31 @@ tests/
 
 Relative effort for one developer. After M0, M1/M2 and M3 can proceed in parallel, and M5's UI can be built against seeded stories. Critical path: M0 → M3 → M4 → M5 → M6 → M7. M0–M3 do not require LLM credentials; M4 does.
 
-| Milestone | Effort | Outcome |
-|---|---|---|
-| M0 Foundations | S–M | Next.js + Tailwind + shadcn scaffold, Appwrite dev project, full schema script, env and SDK clients |
-| M1 Auth | S–M | Sign up/in/out, reset, session helpers, protected routes, post-signup onboarding routing |
-| M2 Onboarding & settings | M | 15-topic taxonomy seeded; required onboarding (1–5 topics); settings editor; preferences validation |
-| M3 Ingestion | M | Sources seeded; `ingest-feeds` creates deduplicated pending candidates; seed stories for UI |
-| M4 LLM chain | L | OpenRouter-backed `process-stories` worker with extraction, classification, summarization, validation, retries, fallbacks; tests and evaluation |
-| M5 Reels feed | L | For You / Top Stories feed with SSR + cursor paging, snap cards with TLDR + bullets, states, desktop/keyboard behavior |
-| M6 Saves & sharing | S–M | Bookmarks, saved page, share, story page with metadata |
-| M7 Hardening & deploy | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
+| Milestone | Status | Effort | Outcome |
+|---|---|---|---|
+| M0 Foundations | Done | S–M | Next.js + Tailwind + shadcn scaffold, Appwrite dev project, full schema script, env and SDK clients |
+| M1 Auth | Done | S–M | Sign up/in/out, reset, session helpers, protected routes, post-signup onboarding routing |
+| M2 Onboarding & settings | Done | M | 15-topic taxonomy seeded; required onboarding (1–5 topics); settings editor; preferences validation |
+| M3 Ingestion | Done | M | Sources seeded; `ingest-feeds` creates deduplicated pending candidates; seed stories for UI |
+| M4 LLM chain | Done | L | OpenRouter-backed `process-stories` worker with Jev classification, Gemini summaries, validation, retries, fallbacks; tests and evaluation |
+| M5 Reels feed | Next | L | For You / Top Stories feed with SSR + cursor paging, snap cards with TLDR + bullets, states, desktop/keyboard behavior |
+| M6 Saves & sharing | Pending | S–M | Bookmarks, saved page, share, story page with metadata |
+| M7 Hardening & deploy | Pending | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
 
-**M0 — Foundations**
+**M0 — Foundations (done)**
 - Scaffold Next.js (TS, App Router), Tailwind, shadcn/ui with dark tokens; fonts; lint/format/typecheck scripts.
 - Create Appwrite dev project and platform hostname for localhost.
 - Write `scripts/setup-appwrite.ts` to create the database, all collections, attributes, and indexes idempotently; document IDs in env.
 - `.env.example`, env validation, Appwrite client modules, server-only guards.
 - **Done when:** the app shell runs locally; the setup script succeeds twice in a row; missing env vars fail with a clear message; typecheck/build pass.
 
-**M1 — Auth**
+**M1 — Auth (done)**
 - Sign up, sign in, sign out, forgot/reset password (if email provider configured); session helpers; account menu.
 - `/saved`, `/onboarding`, and `/settings` protected by cookie-presence middleware for UX and real `account.get()` validation server-side; redirect preserves validated `next`; sign-up success → `/onboarding`; sign-in returns to `next` or `/`.
 - Auth pages built with shadcn forms and Appwrite error mapping.
 - **Done when:** an account can be created, the session survives reload, protected routes redirect to login and return after sign-in, sign-out clears the session, and a new sign-up lands on `/onboarding` with no session leaks.
 
-**M2 — Onboarding, settings, and preferences**
+**M2 — Onboarding, settings, and preferences (done)**
 - Seed the confirmed 15-topic taxonomy (61 subtopics) with descriptions/keywords.
 - Build the shared topic picker used by `/onboarding` and `/settings`: the 15 topic cards, live "x of 5" counter, optional expand/narrow subtopics, accessible checkboxes; a sixth selection is blocked in the UI; Continue/Save is disabled until at least 1 topic is selected.
 - Server Action to validate and save preferences: active-only IDs, dedupe, 1–5 distinct parent topics, whole-topic (`topicId`) vs narrowed (`subtopicIds`) storage; derive the user from the session; owner-only document; set `onboardingCompletedAt` on save.
@@ -506,13 +508,13 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - Unit tests for selection normalization/validation (cap at 5, subtopic narrowing, minimum 1, inactive filtering) and a basic E2E check of the onboarding guard.
 - **Done when:** a new signed-in user is routed to `/onboarding`, can pick 1–5 topics (optionally narrowing subtopics), cannot pick a sixth, and is redirected to `/` after saving; the selections persist and reload; Settings lets them add/remove topics and narrow subtopics within the same limits; the server rejects invalid/inactive IDs, payloads with 6 distinct topics, and empty selections; anonymous access redirects to login; unit tests cover the limits.
 
-**M3 — Ingestion**
+**M3 — Ingestion (done)**
 - Seed free `sources` (`kind`: `google_news`, `hn_algolia`, `rss`): Google News RSS topic/query feeds covering the 15 topics plus the configured locality, curated Hacker News Algolia queries, and direct publisher/community RSS feeds across general and topic sections; each with a `defaultSubtopicId` and optional `maxAgeHours`.
 - Implement `ingest-feeds` adapters: generic RSS/Atom, Google News (redirect resolution + `<source>` publisher attribution), Hacker News Algolia (JSON hits + external link posts); fetch, parse, normalize, dedupe, insert pending candidates with the required raw fields, structured logs, per-source isolation, rate-limit-aware backoff.
 - Unit tests for URL canonicalization/hash, HTML stripping, image extraction, date handling, Google News link resolution, and Hacker News JSON/link extraction using fixture feeds; `seed-stories.ts` with ready fixture stories (summary, keyPoints, topic/subtopic) for parallel UI work.
 - **Done when:** a manual run inserts unique, recent pending candidates from at least one source of each kind (Google News, Hacker News Algolia, publisher RSS), with publisher attribution resolved where possible; an immediate second run inserts zero duplicates; a broken or rate-limited source does not stop the others; no LLM call occurs; logs report counts per source.
 
-**M4 — LLM chain**
+**M4 — LLM chain (done)**
 - Implement the OpenRouter adapter (Chat Completions call, JSON output, timeouts, error mapping, usage capture) and the `process-stories` worker: queue claiming, stale-lock reclaim, bounded concurrency, status transitions, backoff, permanent vs transient errors, config errors that fail fast.
 - Implement extraction (Readability + feed excerpt fallback, content hash, thin-content rule), classification with taxonomy validation + source-default fallback, summarization with strict output schema, conventional validation/repair, publishing rules.
 - Run a small golden-set evaluation over 2–4 low-cost OpenRouter model slugs, pick `LLM_MODEL`, and record the chosen slug; verify request/response shape and provider-routing/data-collection settings against current OpenRouter docs.
@@ -521,7 +523,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - A golden-set evaluation (e.g., 10–20 articles) on OpenRouter reviewed for faithfulness, brevity, format, and neutrality, used to select the model slug.
 - **Done when:** queued candidates become `ready` with a TLDR ≤ 240 chars and 2–3 bullets ≤ 120 chars and a valid topic/subtopic; the worker publishes nothing without the required fields; transient failures retry with backoff; permanent failures end as `failed`; OpenRouter account/config errors fail fast without burning story attempts; classification falls back to the source default; no full article text is stored; tests and the evaluation review are complete on a representative sample and `LLM_MODEL` is chosen and recorded.
 
-**M5 — Reels feed**
+**M5 — Reels feed (next)**
 - Shared story query supporting (a) Top Stories and (b) the user's preferences (expand followed topics → union with specific subtopics; only `ready` stories; newest first); SSR initial page and `/api/feed` use the same query; personalized responses are private/no-store; Top Stories is cacheable.
 - Client feed with scroll-snap, infinite scroll, prefetching, dedupe, loading/error/end states, and personalized empty state with CTAs. Card renders chip, source, time, headline, TLDR, bullets, external link, actions, gradient fallback, AI-summary disclosure.
 - For You / Top Stories switch backed by the URL; header links to Settings; signed-out sign-in CTA. Signed-in users always come through onboarding with at least 1 topic (otherwise they are redirected to `/onboarding`).
@@ -541,19 +543,26 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - Smoke test on production URL; README with setup, env, taxonomy/source seeding, reprocessing, deploy, and troubleshooting.
 - **Done when:** the production feed serves real LLM-processed stories matching user preferences, auth/save/share work end to end, smoke tests pass, and the runbook is written.
 
+### Current status and open follow-ups (2026-12-29)
+
+- **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 40, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
+- **Data snapshot (17:23 UTC):** 809 stories — 71 ready (20 fixtures + 51 LLM-processed), 626 pending, 112 failed. The ready set covers 44 RSS, 7 Hacker News Algolia, and the 20 fixtures. Pending: 493 RSS, 117 Google News, 16 Hacker News. Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
+- **Validation:** the six-model summary comparison is in README; Jev 1.16 classification validation published 19/19 stories (15 direct choices, 4 source-default fallbacks).
+- **Open follow-ups:** resolve Google News links at ingestion (or disable unresolved Google News sources) because they currently fail as `robots_disallowed`; keep the hourly backlog and batch/runtime under review; confirm the Local News target region; monitor Jev confidence/fallback rate and consider recording classification model/confidence per story. M5 (reels feed) is next, followed by M6 and M7.
+
 ## 14. Testing and QA
 
-**Unit (Vitest)** — RSS parsing/normalization (including Google News link resolution and Hacker News Algolia JSON/link extraction), URL canonicalization/hash, HTML stripping, image extraction, date parsing; preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, 1–5 distinct-topic limits, minimum 1) and preference expansion/query building; LLM schemas and validators (summary length, bullet count/length, empty/duplicate bullets); classification validation and source fallback; worker state transitions, retry/backoff, stale-lock reclaim, lock/claim behavior; extraction fallback thresholds; prompt-injection fixtures (content stays delimited, output schema enforced, no tools available).
+**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 43 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, 1–5 distinct-topic limits, minimum 1); feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 adds preference expansion/query and UI tests; M6 adds bookmark/share tests.
 
-**Chain tests** use fixture HTML/RSS and a fake LLM adapter; no network in unit tests. OpenRouter adapter tests mock HTTP and cover success, malformed JSON, 429, 401/402 errors, timeouts, and usage parsing. Integration tests against a dedicated Appwrite dev/test project with seeded data; test accounts created by tests or fixture script.
+**Chain tests** use fixture HTML/RSS and fake LLM/Jev adapters; no network calls are made in unit tests. Adapter tests mock HTTP for OpenRouter success, malformed responses, 429, 401/402 errors, and timeouts, plus Jev choice/refusal/error responses. Live model validation is run through the deployed Function using `?storyIds=...`; integration tests against a dedicated Appwrite dev/test project are still a target.
 
-**LLM evaluation (manual, on prompt/model changes)** — a small golden set of 10–20 articles with source text, run against candidate OpenRouter model slugs to choose `LLM_MODEL`; rubric: faithfulness (no unsupported claims), format compliance (TLDR/bullet limits), neutrality, brevity, and classification accuracy. Review before shipping prompt/model changes; spot-check production samples periodically.
+**LLM evaluation (manual, on prompt/model changes)** — M4 ran a three-story, six-model single-chain comparison for summary/format reliability and a 19-story Jev classification validation; results are recorded in README. Future prompt/model changes should rerun a golden set (target 10–20 articles) against candidate slugs and check faithfulness, format compliance, neutrality, brevity, and classification accuracy before shipping; spot-check production samples periodically.
 
 **E2E (Playwright, seeded dev project)** — sign up → onboarding (required; pick 1–5 of the 15, sixth blocked, optional subtopic narrowing) → For You feed shows only matching stories → Top Stories switch shows all → Settings → change topics → feed reloads → infinite scroll loads more → bookmark persists after reload → appears in `/saved` → remove → share URL opens story page → sign out → protected routes redirect, and a signed-in user without completed onboarding is redirected to `/onboarding`. Mobile viewport project (e.g., iPhone 14) plus desktop. Touch swipes are approximated; verify real-device behavior manually.
 
 **Manual matrix** — iOS Safari, Android Chrome, desktop Chrome/Firefox/Safari; 360×640, 390×844, tablet, 1440×900. Check dynamic viewport changes, safe areas, image failures, reduced motion, keyboard navigation, picker accessibility, and screen-reader basics.
 
-**Guardrails** — ESLint, `tsc --noEmit`, `next build`, Functions typecheck/tests. CI runs on PRs if the repo is hosted on GitHub.
+**Guardrails** — ESLint, `tsc --noEmit`, `next build`, Functions typecheck/tests. The repo is now hosted on GitHub (`master`), but no CI workflow is configured yet.
 
 ## 15. Risks and mitigations
 
@@ -561,13 +570,14 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 |---|---|---|
 | LLM hallucination or inaccurate bullets | Misleading digests, trust loss | Source-grounded prompts, attribute claims, thin-content rule, validation/optional grounding check, golden-set evaluation, AI-summary disclosure, link to original |
 | Prompt injection via article content | Model follows attacker instructions | Delimit untrusted content, instruct model to ignore embedded instructions, no tools, strict schema validation, only validated fields published |
-| LLM cost, latency, rate limits, outages | Slow or expensive processing | Cheap/fast model, token caps, dedupe before LLM, bounded concurrency and retries, backoff, batch caps, token accounting, optional budget gate |
+| LLM cost, latency, rate limits, outages | Slow or expensive processing | Jev 1.16 classification + Gemini 2.5 Flash Lite summaries (measured ~$0.00030/story), token caps, dedupe before LLM, bounded concurrency and retries, backoff, batch caps, token accounting, optional budget gate |
 | OpenRouter credit exhaustion, key errors, or upstream model availability changes | Processing stalls or spend surprises | Map 429 vs 401/402/404 distinctly in the adapter; fail fast on config errors; monitor credits/usage; pin the model slug from evaluation; optional fallback slugs; review provider routing/data settings |
 | Function timeouts / overlapping workers / duplicate processing | Stuck or duplicated stories | Split ingestion/processing, small batches, per-item work, status/lock fields with stale-lock reclaim, bounded attempts, idempotent updates |
 | Article extraction blocked (paywall/403), thin content | Missing summaries | Readability extraction with RSS excerpt fallback, mark failed if too thin, source allowlist, do not bypass access controls |
-| Search/aggregator sources (Google News/Hacker News Algolia) rate-limit, block, change formats, or have terms limits | Missing stories, ingestion gaps | Per-kind adapters with timeouts/backoff; per-source isolation; direct publisher RSS as fallback/primary; review terms; no scraping of aggregator pages |
+| Search/aggregator sources (Google News/Hacker News Algolia) rate-limit, block, change formats, or have terms limits | Missing stories, ingestion gaps; unresolved Google News links fail as `robots_disallowed` (110 failed at 17:23 UTC) | Per-kind adapters with timeouts/backoff; per-source isolation; direct publisher RSS as fallback/primary; review terms; no scraping of aggregator pages. Resolve Google News links during ingestion or disable unresolved Google News sources. |
+| Hourly processing cannot keep pace with ingestion | Pending backlog grows and fresh stories are delayed (626 pending at 17:23 UTC) | Monitor status counts; tune batch/concurrency within the 150-second run budget; run manual backlog batches; trim sources that cannot be processed; add a cleanup/pruning policy if needed |
 | Local News locality not configured | Sparse or mislabeled local cards | Deployment-scoped locality config; local Google News queries + local publishers + classifier prior; confirm target city/region before seeding |
-| Misclassification or taxonomy drift | Wrong stories in personalization | Descriptions/keywords in prompt, source default fallback, confidence threshold, versioned prompts, reprocessing script, taxonomy review |
+| Misclassification or taxonomy drift | Wrong stories in personalization | Jev typed-choice classification with taxonomy criteria, confidence threshold and source-default fallback; versioned prompts; reprocessing script; monitor fallback rate and labels; taxonomy review |
 | Sparse For You feed (narrow selection) | Empty feed, low engagement | Allow up to 5 topics, encourage selecting several in onboarding, empty state with Settings / Top Stories, possible "suggested topics" later |
 | Personalized cache leakage | Users see others' tailored feed | Private/no-store on personalized responses, session-derived filters, tests covering both modes |
 | Topic limit enforced only in the UI | Users bypass the cap, skewed feeds | Same validation in the Server Action (1–5 distinct parent topics, active IDs); unit tests and crafted-payload tests |
@@ -577,13 +587,13 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 | Hotlinked news images fail or load slowly | Blank/poor cards | Gradient fallback, image validation at ingest/process, Storage mirroring follow-up if needed |
 | Auth/SSR cookie complexity | Broken sessions, open redirects | Single session module following official SSR docs, validate `next`, test server/client boundaries |
 | Privacy/legal exposure from article text to OpenRouter/upstream providers | Provider terms/non-compliance | Short outputs only, no full-text storage/republish, attribution and links, OpenRouter data-policy/routing review, privacy note, disable sources on request |
-| Scope creep (likes, rankings, admin UI) | v1 slips | §2 decisions and backlog; kick off M0–M3 now |
+| Scope creep (likes, rankings, admin UI) | v1 slips | §2 decisions and backlog; ship M5 before optional features; keep v1 scope to the plan |
 
 ## 16. Environment variables (target)
 
 **Next.js**
 - `NEXT_PUBLIC_APPWRITE_ENDPOINT`, `NEXT_PUBLIC_APPWRITE_PROJECT_ID`, `NEXT_PUBLIC_APP_URL`
-- `APPWRITE_API_KEY` (server-only, `databases.read`)
+- `APPWRITE_API_KEY` (server-only; current scopes include public content reads plus `users.read`, `users.write`, and `sessions.write` for SSR auth)
 - `APPWRITE_DATABASE_ID`
 - `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_BOOKMARKS_COLLECTION_ID`, `APPWRITE_TOPICS_COLLECTION_ID`, `APPWRITE_SUBTOPICS_COLLECTION_ID`, `APPWRITE_PREFERENCES_COLLECTION_ID`
 
@@ -597,8 +607,10 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - `PROCESS_BATCH_SIZE` (40), `PROCESS_CONCURRENCY` (3), `PROCESS_RUN_BUDGET_MS` (150000), `MAX_ATTEMPTS` (5), `STALE_LOCK_MINUTES` (10), `CLASSIFY_CONFIDENCE_THRESHOLD` (0.6), `FETCH_TIMEOUT_MS` (15000), `CLASSIFY_MAX_CHARS` (2000), `SUMMARIZE_MAX_CHARS` (20000), `ARTICLE_USER_AGENT`
 - Runtime-provided by Appwrite: endpoint, project ID, Function dynamic key
 
+`LLM_MODEL` must be a text-generation model and `LLM_CLASSIFY_MODEL` must be a Jev decisions model (for example `typesafe/jev-1.16`); `typesafe/jev-router` is not used.
+
 **Local-only provisioning** — an admin API key with database/collection manage scope for setup and seed scripts; never committed or deployed.
 
 ## 17. Next step
 
-M0–M4 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, and the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries. The next milestone is M5, the reels feed UI, which can read the ready fixture and LLM-published stories already in Appwrite. The target city/region for Local News remains an open product input (default: India-level local mix).
+M0–M4 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, and the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries. The next milestone is M5, the reels feed UI, which can read the ready fixture and LLM-published stories already in Appwrite. Before or alongside M5: decide how to handle unresolved Google News candidates (resolve links during ingestion or disable those sources), watch the hourly backlog, and confirm the Local News target region. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
