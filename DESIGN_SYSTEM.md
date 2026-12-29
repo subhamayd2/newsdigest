@@ -152,7 +152,7 @@ Copy rules:
 - Each topic is an ink card (`bg-card`, hairline border, 16px radius) with a 16px paper checkbox at the left, topic name and description, and a 40px expand button with a chevron. A selected topic shows "All subtopics" or "N of M subtopics"; a partly selected topic uses the indeterminate dash.
 - Subtopics sit inside a hidden fieldset on a hairline below the topic header, laid out in two columns from `sm` up. Each row has its own checkbox, name and one-line description. No per-topic apply button.
 - A fixed bottom action bar carries the quiet count (`N of 5 selected`), a one-line helper, and the single paper primary action ("Continue" on onboarding, "Save changes" in settings). It has an ink background and a top hairline, never a shadow or glass blur. Reserve page bottom padding so the bar never covers the last row.
-- Copy is sentence case, no ember in the picker, and the sixth topic is visibly disabled at the limit. Touch targets stay at least 40px.
+- Copy is sentence case, no ember in the picker, and during onboarding the sixth topic is visibly disabled at the five-topic limit. Settings has no 5-topic cap ("N selected", "Choose as many topics as you like."). Touch targets stay at least 40px.
 
 ### Landing and placeholder screens
 

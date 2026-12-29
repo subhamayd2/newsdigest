@@ -8,9 +8,11 @@ import { getCurrentUser, getServerAuthHelpers } from "@/lib/appwrite/auth-server
 import { getAppwriteIds } from "@/lib/appwrite/server";
 import {
   normalizeSelection,
+  ONBOARDING_MAX_TOPICS,
   SELECTION_ERRORS,
   type NormalizedSelection,
 } from "@/lib/preferences/selection";
+import { getPreferencesForUser } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
 
 export type SavePreferencesInput = {
@@ -52,7 +54,11 @@ export async function savePreferences(input: SavePreferencesInput): Promise<Save
     }
 
     const catalog = await getTaxonomy();
-    const normalized = normalizeSelection(parsed.data, catalog);
+    const existingPreferences = await getPreferencesForUser(user.$id);
+    const maxTopics = existingPreferences?.onboardingCompletedAt
+      ? catalog.length
+      : ONBOARDING_MAX_TOPICS;
+    const normalized = normalizeSelection(parsed.data, catalog, { maxTopics });
 
     if (!normalized.ok) {
       return { ok: false, error: normalized.error };

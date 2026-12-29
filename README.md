@@ -1,6 +1,6 @@
 # News Digest
 
-A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (1–5 of 15), and saved to Appwrite.
+A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (onboarding: 1–5 of 15; Settings: any number), and saved to Appwrite.
 
 The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M5 are complete (M5 manual iOS/Android check still recommended); M6 (saves and sharing) is next.**
 
@@ -19,12 +19,12 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - `src/components/layout/account-menu.tsx` — signed-in menu with Settings and Sign out.
 - Topic onboarding at `/onboarding`:
   - The 15-topic, 61-subtopic taxonomy is seeded idempotently with `npm run seed:taxonomy`.
-  - Readers choose 1–5 topics and can optionally narrow any topic to specific subtopics. The sixth topic is disabled.
+  - Onboarding lets readers choose 1–5 topics (sixth disabled) and optionally narrow any topic to specific subtopics. Settings uses the same picker without the 5-topic cap, so readers can follow more topics later; the server allows more than five once onboarding is complete and enforces the 1–5 cap during onboarding.
   - A Server Action validates the selection against the active taxonomy and saves it to the reader's owner-scoped `preferences` row using the Appwrite session client.
   - Signed-in readers who have not completed onboarding are redirected to `/onboarding` from `/`, `/settings`, and `/saved`.
 - Settings at `/settings`: the same picker preloaded with saved choices, plus account details and sign out.
 - `/saved` remains a protected placeholder for the bookmarks milestone (M6).
-- Preference selection rules (1–5 limit, topic/subtopic canonicalization, inactive ID rejection) have unit coverage via `npm test`.
+- Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection) have unit coverage via `npm test`.
 - Feed ingestion:
   - `npm run seed:sources` seeds 47 free sources: 15 Google News topic/query feeds, 2 Hacker News Algolia queries, and 30 RSS feeds spanning general news, India/local, business, personal finance, health, science, climate, sports, entertainment, education, lifestyle, and technology. Each is mapped to a valid default subtopic.
   - `functions/ingest-feeds` implements RSS/Atom, Google News, and Hacker News Algolia adapters with normalization, URL canonicalization + SHA-256 dedupe, image/excerpt extraction, per-source failure isolation, and rate-limit cooldown.

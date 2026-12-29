@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { TopicPicker } from "@/components/topics/topic-picker";
+import { ONBOARDING_MAX_TOPICS } from "@/lib/preferences/selection";
 import { requireOnboardingFlow } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
 
@@ -40,6 +41,7 @@ export default async function OnboardingPage() {
             initialTopicIds={preferences?.topicIds ?? []}
             initialSubtopicIds={preferences?.subtopicIds ?? []}
             submitLabel="Continue"
+            maxTopics={ONBOARDING_MAX_TOPICS}
           />
         </div>
       </div>

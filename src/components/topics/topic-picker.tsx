@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { savePreferences } from "@/lib/preferences/actions";
 import {
-  MAX_TOPICS,
   countSelectedTopics,
   createSelectionState,
   serializeSelection,
@@ -23,11 +22,14 @@ export function TopicPicker({
   initialTopicIds,
   initialSubtopicIds,
   submitLabel,
+  maxTopics,
 }: {
   topics: readonly CatalogTopic[];
   initialTopicIds: readonly string[];
   initialSubtopicIds: readonly string[];
   submitLabel: string;
+  /** Optional cap on distinct parent topics; omitted in Settings so readers can follow more. */
+  maxTopics?: number;
 }) {
   const router = useRouter();
   const [selection, setSelection] = useState<SelectionState>(() =>
@@ -52,7 +54,7 @@ export function TopicPicker({
   const [isPending, startTransition] = useTransition();
 
   const selectedCount = useMemo(() => countSelectedTopics(selection), [selection]);
-  const atLimit = selectedCount >= MAX_TOPICS;
+  const atLimit = maxTopics !== undefined && selectedCount >= maxTopics;
 
   function clearError() {
     if (error) {
@@ -73,7 +75,7 @@ export function TopicPicker({
         return next;
       }
 
-      if (countSelectedTopics(previous) >= MAX_TOPICS) {
+      if (maxTopics !== undefined && countSelectedTopics(previous) >= maxTopics) {
         return previous;
       }
 
@@ -94,7 +96,7 @@ export function TopicPicker({
       const activeSubtopicIds = topic.subtopics.map((subtopic) => subtopic.id);
 
       if (!current) {
-        if (countSelectedTopics(previous) >= MAX_TOPICS) {
+        if (maxTopics !== undefined && countSelectedTopics(previous) >= maxTopics) {
           return previous;
         }
 
@@ -165,7 +167,11 @@ export function TopicPicker({
       ? "Choose at least one topic."
       : atLimit
         ? "Deselect one to add another."
-        : "You can choose up to five.";
+        : maxTopics !== undefined
+          ? maxTopics === 5
+            ? "You can choose up to five."
+            : `You can choose up to ${maxTopics}.`
+          : "Choose as many topics as you like.";
 
   return (
     <form onSubmit={handleSubmit} aria-label="Topic selection">
@@ -285,7 +291,9 @@ export function TopicPicker({
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12">
           <div className="min-w-0">
             <p aria-live="polite" className="text-sm font-medium text-foreground">
-              {selectedCount} of {MAX_TOPICS} selected
+              {maxTopics !== undefined
+                ? `${selectedCount} of ${maxTopics} selected`
+                : `${selectedCount} selected`}
             </p>
             <p className="mt-0.5 text-xs leading-5 text-muted-foreground">{helperText}</p>
           </div>

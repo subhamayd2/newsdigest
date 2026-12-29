@@ -34,7 +34,7 @@ Recommended defaults are used throughout this plan unless changed. None of them 
 |---|---|---|---|
 | D1 | Access + personalization | Public "Top Stories" feed; sign-in to choose topics and get a "For You" feed | Whole app behind sign-in |
 | D2 | Taxonomy | 15 admin-curated top-level topics (chosen by us; list in §6), each with subtopics, seeded into the DB | Different topic list, flat categories, user-created topics |
-| D3 | Selection rules | Select 1–5 topics from the 15; a selected topic includes all its subtopics by default, with optional narrowing to specific subtopics; the 5-topic cap counts distinct parent topics | Subtopic-only selection, unlimited topics |
+| D3 | Selection rules | Onboarding selects 1–5 topics from the 15; Settings can follow more (up to the full active catalog). A selected topic includes all its subtopics by default, with optional narrowing to specific subtopics; the onboarding 5-topic cap counts distinct parent topics | Subtopic-only selection, unlimited onboarding topics |
 | D4 | Summary source material | Fetch the public article page and extract main text; fall back to the RSS excerpt when it is at least 300 characters; never store full text | RSS content only |
 | D5 | Summary format | TLDR (≤ 240 chars) + 2–3 key-point bullets (≤ 120 chars each) | Single paragraph only |
 | D6 | LLM provider + model | OpenRouter for v1: `typesafe/jev-1.16` (Decisions API) for classification and `google/gemini-2.5-flash-lite` (Chat Completions) for summaries; both are configurable through `LLM_CLASSIFY_MODEL` and `LLM_MODEL` | A different provider now, or a fixed model slug before evaluation |
@@ -69,7 +69,7 @@ Personalized ranking, user-created topics, admin UI for taxonomy (manage via see
 
 1. **Browse (visitor)** — opens `/`, sees Top Stories in the reels feed; can scroll/page through all current stories; can sign in or sign up.
 2. **Onboarding** — signs up → is routed to `/onboarding` (signed-in users who haven't completed onboarding are redirected there) → sees the 15 topics → picks 1–5, optionally expanding a topic to narrow its subtopics → continues → `/` opens in For You mode showing matching stories. Continue is disabled until at least 1 topic is selected; there is no skip by default.
-3. **Edit topics in Settings** — from the feed header/account menu → `/settings` → changes topics or subtopic narrowing (still 1–5 topics) → saves → feed reloads with the new For You selection. Top Stories remains reachable via `/?view=top`.
+3. **Edit topics in Settings** — from the feed header/account menu → `/settings` → changes topics or subtopic narrowing (any number of topics, at least 1) → saves → feed reloads with the new For You selection. Top Stories remains reachable via `/?view=top`.
 4. **Browse (personalized)** — scrolls snap cards with TLDR + key points; can switch between For You and Top Stories; the next page loads before the end of the current set.
 5. **Save while signed out** — taps bookmark → sign-in/sign-up prompt → authenticates → returns to the feed and bookmarks.
 6. **Save and revisit** — signed-in user bookmarks a card (optimistic fill + toast) → `/saved` lists saved stories newest-first → unbookmarking removes them.
@@ -137,12 +137,12 @@ This gives 15 top-level topics and 61 subtopics (5 under India, 4 under each oth
 **Local News** is deployment-scoped: the seed defines the target city/region (Google News local query feeds and local publisher RSS). Sources mapped to Local News carry a Local News default subtopic, which is a strong prior for the classifier so local stories stay under Local News. Confirm the city/region before seeding; the default seed uses an India-level local mix until then.
 
 **Selection semantics**
-- Onboarding and Settings present the 15 top-level topics. A user selects **1–5 topics**; a selected topic includes all its subtopics by default (including subtopics added later).
+- Onboarding and Settings present the 15 top-level topics. Onboarding requires **1–5 topics**; later in Settings the reader can follow **any number of topics** (at least 1). A selected topic includes all its subtopics by default (including subtopics added later).
 - A selected topic can optionally be narrowed: expanding it lets the user keep "All subtopics" (stored as `topicId`) or choose specific subtopics (stored as individual `subtopicIds` for that topic, with the parent `topicId` removed).
-- The 5-topic cap counts distinct parent topics — whether stored as a whole `topicId` or as narrowed subtopics. The UI blocks a sixth selection; the server rejects payloads exceeding 5 distinct topics.
+- The onboarding 5-topic cap counts distinct parent topics — whether stored as a whole `topicId` or as narrowed subtopics. During onboarding the UI blocks a sixth selection and the server rejects payloads exceeding 5 distinct topics; once onboarding is complete, Settings allows up to the full active catalog.
 - Preferences store `topicIds` (whole-topic follows) and `subtopicIds` (narrowed follows). At query time the server expands each followed `topicId` into its active subtopics, unions with explicit `subtopicIds`, dedupes, and filters stories by `subtopicId IN (...)`.
 - At least one topic is required to finish onboarding and to save Settings; empty selections are not allowed. The general feed is always available as Top Stories (`/?view=top`), not by clearing interests.
-- Selection validation is server-side: only active topic/subtopic IDs are accepted, duplicates are removed, and 1–5 distinct parent topics are enforced. Keep the active taxonomy under Appwrite's `Query.equal` IN-list limit; chunk the query if it ever grows beyond it.
+- Selection validation is server-side: only active topic/subtopic IDs are accepted, duplicates are removed, at least 1 distinct parent topic is required, and the 1–5 cap is enforced for onboarding while Settings can select up to all active topics. Keep the active taxonomy under Appwrite's `Query.equal` IN-list limit; chunk the query if it ever grows beyond it.
 - Privacy: preferences are per user and read only for that session; personalized feed responses are never cached publicly.
 
 **Personalization access:** personalization is for signed-in users. Anonymous visitors get Top Stories; signing up is required to onboard. A signed-in user without completed onboarding (no preferences document or `onboardingCompletedAt` unset) is redirected to `/onboarding` from the feed and settings. Anonymous cookie-based selection is backlog.
@@ -155,7 +155,7 @@ This gives 15 top-level topics and 61 subtopics (5 under India, 4 under each oth
 
 **Settings (`/settings`)**
 - Reachable from the account menu and the feed header. Contains the same topic picker with current selections applied, plus account details and sign-out.
-- Saving changes enforces the same 1–5 rules, updates preferences, revalidates `/`, and returns to the feed so the new For You selection is visible immediately.
+- Saving changes enforces at least 1 topic and allows any number up to the full active catalog, updates preferences, revalidates `/`, and returns to the feed so the new For You selection is visible immediately.
 - The 15-topic set is always shown, even when fewer than 5 are selected.
 
 **After saving**, the feed reloads in For You mode. A signed-in user who opens `/?view=top` is in Top Stories mode; a control in the feed header switches back and forth and is reflected in the URL. Because a signed-in user always has at least one selected topic, there is no "Top Stories because nothing is selected" state.
@@ -352,7 +352,7 @@ A daily cleanup Function (or worker step) deletes failed candidates older than 7
 |---|---|---|
 | `/` | Public | Reels feed. Signed-in users with completed onboarding: For You by default; `?view=top` shows Top Stories. Visitors: Top Stories. Signed-in users without completed onboarding are redirected to `/onboarding`. |
 | `/onboarding` | Signed in | Required first-run flow: choose 1–5 of the 15 topics, optional subtopic narrowing; no skip |
-| `/settings` | Signed in | Change topics/subtopics (1–5 topics), account details, sign-out |
+| `/settings` | Signed in | Change topics/subtopics (no 5-topic cap; any number of topics), account details, sign-out |
 | `/story/[id]` | Public | Shareable digest page with TLDR, key points, source, open-original CTA, Open Graph metadata; 404 for unknown/non-ready IDs |
 | `/saved` | Signed in | Bookmarked stories, newest saved first |
 | `/login`, `/signup`, `/forgot-password` | Public (redirect if signed in) | Auth forms; sign-up success → `/onboarding`; sign-in returns to validated `next` (server guard sends users without completed onboarding to `/onboarding`) |
@@ -479,7 +479,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 |---|---|---|---|
 | M0 Foundations | Done | S–M | Next.js + Tailwind + shadcn scaffold, Appwrite dev project, full schema script, env and SDK clients |
 | M1 Auth | Done | S–M | Sign up/in/out, reset, session helpers, protected routes, post-signup onboarding routing |
-| M2 Onboarding & settings | Done | M | 15-topic taxonomy seeded; required onboarding (1–5 topics); settings editor; preferences validation |
+| M2 Onboarding & settings | Done | M | 15-topic taxonomy seeded; required onboarding (1–5 topics); settings editor without the 5-topic cap; preferences validation |
 | M3 Ingestion | Done | M | Sources seeded; `ingest-feeds` creates deduplicated pending candidates; seed stories for UI |
 | M4 LLM chain | Done | L | OpenRouter-backed `process-stories` worker with Jev classification, Gemini summaries, validation, retries, fallbacks; tests and evaluation |
 | M5 Reels feed | Done (device QA pending) | L | For You / Top Stories feed with SSR + cursor paging, snap cards with TLDR + bullets, states, desktop/keyboard behavior |
@@ -552,7 +552,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 
 ## 14. Testing and QA
 
-**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 48 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, 1–5 distinct-topic limits, minimum 1); feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 adds bookmark/share tests.
+**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 49 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, onboarding 1–5 cap, Settings full-catalog selection, minimum 1); feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 adds bookmark/share tests.
 
 **Chain tests** use fixture HTML/RSS and fake LLM/Jev adapters; no network calls are made in unit tests. Adapter tests mock HTTP for OpenRouter success, malformed responses, 429, 401/402 errors, and timeouts, plus Jev choice/refusal/error responses. Live model validation is run through the deployed Function using `?storyIds=...`; integration tests against a dedicated Appwrite dev/test project are still a target.
 

@@ -1,5 +1,5 @@
 export const MIN_TOPICS = 1;
-export const MAX_TOPICS = 5;
+export const ONBOARDING_MAX_TOPICS = 5;
 
 export type CatalogSubtopic = {
   id: string;
@@ -70,6 +70,11 @@ function readIdList(value: unknown): string[] | null {
   return ids;
 }
 
+export type NormalizeSelectionOptions = {
+  /** Maximum distinct parent topics; defaults to the onboarding cap of five. */
+  maxTopics?: number;
+};
+
 /**
  * Validates a selection against the active catalog and canonicalizes it:
  * following every active subtopic of a topic is stored as a whole-topic follow,
@@ -78,7 +83,9 @@ function readIdList(value: unknown): string[] | null {
 export function normalizeSelection(
   input: { topicIds: unknown; subtopicIds: unknown },
   catalog: readonly CatalogTopic[],
+  options: NormalizeSelectionOptions = {},
 ): SelectionResult {
+  const maxTopics = options.maxTopics ?? ONBOARDING_MAX_TOPICS;
   const rawTopicIds = readIdList(input.topicIds);
   const rawSubtopicIds = readIdList(input.subtopicIds);
 
@@ -139,7 +146,7 @@ export function normalizeSelection(
     return { ok: false, error: SELECTION_ERRORS.min };
   }
 
-  if (selectedParents.size > MAX_TOPICS) {
+  if (selectedParents.size > maxTopics) {
     return { ok: false, error: SELECTION_ERRORS.max };
   }
 

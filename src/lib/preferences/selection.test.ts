@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  MAX_TOPICS,
+  ONBOARDING_MAX_TOPICS,
   SELECTION_ERRORS,
   countSelectedTopics,
   createSelectionState,
@@ -122,11 +122,30 @@ test("allows exactly five parent topics", () => {
 
   assert.equal(result.ok, true);
   if (result.ok) {
-    assert.equal(countSelectedTopics(createSelectionState(catalog, result.selection)), MAX_TOPICS);
+    assert.equal(
+      countSelectedTopics(createSelectionState(catalog, result.selection)),
+      ONBOARDING_MAX_TOPICS,
+    );
   }
 });
 
-test("rejects more than five parent topics, including narrowed ones", () => {
+test("allows more than five parent topics in Settings when the cap is the full catalog", () => {
+  const result = normalizeSelection(
+    {
+      topicIds: ["technology", "india", "world", "business", "science", "health"],
+      subtopicIds: [],
+    },
+    catalog,
+    { maxTopics: catalog.length },
+  );
+
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(countSelectedTopics(createSelectionState(catalog, result.selection)), 6);
+  }
+});
+
+test("rejects more than five parent topics during onboarding, including narrowed ones", () => {
   expectError(
     normalizeSelection(
       {
