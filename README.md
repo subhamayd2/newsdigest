@@ -2,11 +2,11 @@
 
 A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (1–5 of 15), and saved to Appwrite.
 
-The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M4 are complete; M5 (reels feed) is next.**
+The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M5 are complete (M5 manual iOS/Android check still recommended); M6 (saves and sharing) is next.**
 
 **Current status (2026-12-29 17:23 UTC):** `ingest-feeds` and `process-stories` are deployed in Appwrite and enabled hourly. Data snapshot: **809 stories — 71 ready (20 fixture + 51 LLM-processed), 626 pending, 112 failed**; 110 of the failures are unresolved Google News links blocked by `robots.txt` (no LLM call was made). Counts move hourly; see [HANDOFF.md](./HANDOFF.md) for the full state.
 
-## What is in place (M0–M4)
+## What is in place (M0–M5)
 
 - Next.js 16 (App Router, TypeScript), Tailwind CSS v4, and shadcn/ui (Base UI, dark-first theme).
 - Editorial design system (warm ink and newsprint paper, a scarce ember accent, Fraunces display type, Geist UI type) applied across auth and the app shell.
@@ -50,8 +50,13 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - `src/lib/appwrite/config.ts` — client-safe public config (inlined `NEXT_PUBLIC_*`)
   - `src/lib/appwrite/ids.ts` — database/table ID resolution with defaults
 - A declarative Appwrite TablesDB schema (`scripts/appwrite-schema.ts`) and an idempotent provisioning script (`scripts/setup-appwrite.ts`).
+- Reels feed (M5):
+  - `src/lib/stories/` — shared ready-story query for Top Stories and For You (expands selected topics to active subtopics, unions narrowed subtopic follows, newest first), DTO mapping with taxonomy names, and Zod-validated feed query params.
+  - SSR initial page at `/` plus `/api/feed?cursor=&limit=&view=` cursor paging (`limit` 1–20, default 10); For You responses are `private, no-store`, Top Stories are publicly cacheable for 60 seconds.
+  - Client feed at `src/components/feed/` — scroll-snap full-screen cards with background image (gradient fallback), topic/source/relative-time, Fraunces headline, TLDR, key-point list, external link, AI-summary disclosure, story-rail position indicator; infinite scroll via `IntersectionObserver` with dedupe by story ID, loading/error/end/empty states.
+  - Signed-in header with For you / Top switch backed by the URL (`/?view=top`), Settings and Saved shortcuts, account menu; signed-out visitors get Top Stories plus sign-in/sign-up actions. Desktop centered 480px column with ↑/↓ and j/k keyboard navigation, reduced-motion support, 360×640 card fit.
 
-Not built yet (next milestones, see the plan): the reels feed (M5), bookmarks/saving and sharing (M6), production hardening (M7).
+Not built yet (next milestones, see the plan): bookmarks/saving and sharing (M6), production hardening (M7).
 
 Auth and preferences notes: password-reset and other Appwrite emails require an email/SMTP provider configured in the Appwrite project. The server API key needs database read scopes plus `users.read`, `users.write`, and `sessions.write` for SSR auth; preference writes use the reader's session and the `preferences` owner row permissions, not a server write key. Session-reading routes export `instant = false` because Next.js Cache Components is enabled and auth is request-time.
 
@@ -193,6 +198,9 @@ src/components/providers.tsx   Appwrite SSR provider (session cookie + TanStack 
 src/lib/appwrite/              Server/read clients, auth server helpers, public config, IDs
 src/lib/auth/                  Safe redirect and auth error mapping helpers
 src/lib/preferences/           Selection rules, server guards, save action, unit tests
+src/lib/stories/               Feed query, preference expansion, query params, DTO types, tests
+src/components/feed/           Feed client, story card, overlay header
+src/app/api/feed/route.ts      Cursor-paginated feed API
 src/lib/taxonomy/              Active taxonomy query
 src/proxy.ts                   Auth guard for /onboarding, /settings, and /saved
 src/lib/env-schema.ts          Zod env schemas (shared)

@@ -2,7 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
-import { getCurrentUser, requireUser } from "@/lib/appwrite/auth-server";
+import { requireUser } from "@/lib/appwrite/auth-server";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
 
 export type UserPreferences = {
@@ -50,24 +50,6 @@ export async function getPreferencesForUser(userId: string): Promise<UserPrefere
     }
 
     throw error;
-  }
-}
-
-/**
- * Signed-in readers without a finished topic selection go straight to
- * onboarding. Anonymous visitors keep the landing page.
- */
-export async function guardOnboardingOnHome(): Promise<void> {
-  const user = await getCurrentUser();
-
-  if (!user) {
-    return;
-  }
-
-  const preferences = await getPreferencesForUser(user.$id);
-
-  if (!preferences || !preferences.onboardingCompletedAt) {
-    redirect("/onboarding");
   }
 }
 

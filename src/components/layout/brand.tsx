@@ -1,6 +1,12 @@
 import { cn } from "@/lib/utils";
 
-export function Brand({ className }: { className?: string }) {
+export function Brand({
+  className,
+  wordmarkClassName,
+}: {
+  className?: string;
+  wordmarkClassName?: string;
+}) {
   return (
     <span className={cn("inline-flex items-center gap-2.5 text-foreground", className)}>
       <span
@@ -9,7 +15,12 @@ export function Brand({ className }: { className?: string }) {
       >
         N
       </span>
-      <span className="font-display text-lg leading-none font-medium whitespace-nowrap">
+      <span
+        className={cn(
+          "font-display text-lg leading-none font-medium whitespace-nowrap",
+          wordmarkClassName,
+        )}
+      >
         News Digest
       </span>
     </span>
