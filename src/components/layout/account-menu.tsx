@@ -74,25 +74,34 @@ export function AccountMenu() {
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
+      <DropdownMenuContent align="end" className="w-72 p-2">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="font-normal">
+          <DropdownMenuLabel className="px-2 py-1.5 font-normal">
             <span className="block truncate text-sm font-medium text-foreground">
               {user.name || "Your account"}
             </span>
-            <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
+            <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+              {user.email}
+            </span>
           </DropdownMenuLabel>
         </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => router.push("/saved")}>
+        <DropdownMenuSeparator className="my-1.5" />
+        <DropdownMenuItem
+          className="gap-2.5 rounded-lg px-2.5 py-2.5"
+          onClick={() => router.push("/saved")}
+        >
           <Bookmark aria-hidden="true" /> Saved stories
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => router.push("/settings")}>
+        <DropdownMenuItem
+          className="gap-2.5 rounded-lg px-2.5 py-2.5"
+          onClick={() => router.push("/settings")}
+        >
           <Settings aria-hidden="true" /> Settings
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
+        <DropdownMenuSeparator className="my-1.5" />
         <DropdownMenuItem
           variant="destructive"
+          className="gap-2.5 rounded-lg px-2.5 py-2.5"
           disabled={signOut.isPending}
           onClick={() =>
             signOut.signOut({

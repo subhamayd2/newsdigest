@@ -515,8 +515,8 @@ export function Feed({
           }
 
           const cardProgress = Math.max(-1, Math.min(1, index - active));
-          const translate = -cardProgress * cardHeight * 0.04;
-          media.style.transform = `translate3d(0, ${translate.toFixed(1)}px, 0) scale(1.12)`;
+          const translate = -cardProgress * cardHeight * 0.11;
+          media.style.transform = `translate3d(0, ${translate.toFixed(1)}px, 0) scale(1.28)`;
         }
       }
     };
