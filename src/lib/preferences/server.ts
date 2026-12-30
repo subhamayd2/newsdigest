@@ -19,6 +19,7 @@ export type UserPreferences = {
   subtopicIds: string[];
   localRegion: string | null;
   localRegionLabel: string | null;
+  customInterestSlugs: string[];
   onboardingCompletedAt: string | null;
 };
 
@@ -61,6 +62,7 @@ export async function getPreferencesForUser(userId: string): Promise<UserPrefere
           typeof row.localRegionLabel === "string" && row.localRegionLabel.trim() !== ""
             ? row.localRegionLabel.trim()
             : null,
+        customInterestSlugs: toStringArray(row.customInterestSlugs),
         onboardingCompletedAt:
           typeof row.onboardingCompletedAt === "string" ? row.onboardingCompletedAt : null,
       };

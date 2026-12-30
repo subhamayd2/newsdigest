@@ -24,6 +24,7 @@ export const serverEnvSchema = publicEnvSchema.extend({
   APPWRITE_DATABASE_ID: optionalNonEmpty,
   APPWRITE_TOPICS_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_SUBTOPICS_COLLECTION_ID: optionalNonEmpty,
+  APPWRITE_INTERESTS_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_SOURCES_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_STORIES_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_PREFERENCES_COLLECTION_ID: optionalNonEmpty,

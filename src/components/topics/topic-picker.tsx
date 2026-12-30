@@ -5,6 +5,10 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type FormEvent } from "react";
 
 import { AuthAlert } from "@/components/auth/auth-alert";
+import {
+  CustomInterestsEditor,
+  type InterestOption,
+} from "@/components/topics/custom-interests-editor";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { savePreferences } from "@/lib/preferences/actions";
@@ -23,6 +27,8 @@ export function TopicPicker({
   initialSubtopicIds,
   submitLabel,
   maxTopics,
+  availableInterests = [],
+  initialCustomInterestSlugs = [],
 }: {
   topics: readonly CatalogTopic[];
   initialTopicIds: readonly string[];
@@ -30,8 +36,17 @@ export function TopicPicker({
   submitLabel: string;
   /** Optional cap on distinct parent topics; omitted in Settings so readers can follow more. */
   maxTopics?: number;
+  availableInterests?: readonly InterestOption[];
+  initialCustomInterestSlugs?: readonly string[];
 }) {
   const router = useRouter();
+  const [customInterests, setCustomInterests] = useState<InterestOption[]>(() => {
+    const bySlug = new Map(availableInterests.map((interest) => [interest.slug, interest]));
+    return initialCustomInterestSlugs.flatMap((slug) => {
+      const interest = bySlug.get(slug);
+      return interest ? [interest] : [];
+    });
+  });
   const [selection, setSelection] = useState<SelectionState>(() =>
     createSelectionState(topics, {
       topicIds: initialTopicIds,
@@ -143,7 +158,10 @@ export function TopicPicker({
     }
 
     setError(null);
-    const payload = serializeSelection(topics, selection);
+    const payload = {
+      ...serializeSelection(topics, selection),
+      customInterestSlugs: customInterests.map((interest) => interest.slug),
+    };
 
     startTransition(async () => {
       try {
@@ -286,6 +304,12 @@ export function TopicPicker({
           );
         })}
       </div>
+
+      <CustomInterestsEditor
+        availableInterests={availableInterests}
+        selected={customInterests}
+        onChange={setCustomInterests}
+      />
 
       <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 lg:px-12">

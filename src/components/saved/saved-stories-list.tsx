@@ -72,7 +72,7 @@ export function SavedStoriesList({ initialStories }: { initialStories: SavedEntr
   return (
     <ul className="mt-8 space-y-4">
       {entries.map(({ story }) => {
-        const chip = story.subtopicName || story.topicName;
+        const chip = story.interestName || story.subtopicName || story.topicName;
 
         return (
           <li key={story.id} className="rounded-2xl border border-border bg-card p-5 sm:p-6">

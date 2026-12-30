@@ -6,6 +6,8 @@ import { z } from "zod";
 
 import { getCurrentUser, getServerAuthHelpers } from "@/lib/appwrite/auth-server";
 import { getAppwriteIds } from "@/lib/appwrite/server";
+import { getActiveInterests, getInterestBySlug } from "@/lib/interests/queries";
+import { normalizeInterestSlugList } from "@/lib/interests/validation";
 import { isLocalRegionSlug } from "@/lib/preferences/regions";
 import {
   normalizeSelection,
@@ -19,6 +21,7 @@ import { getTaxonomy } from "@/lib/taxonomy/queries";
 export type SavePreferencesInput = {
   topicIds: string[];
   subtopicIds: string[];
+  customInterestSlugs?: string[];
 };
 
 export type SavePreferencesResult = { ok: true } | { ok: false; error: string };
@@ -26,6 +29,7 @@ export type SavePreferencesResult = { ok: true } | { ok: false; error: string };
 const selectionSchema = z.object({
   topicIds: z.array(z.string().trim().min(1).max(36)).max(50),
   subtopicIds: z.array(z.string().trim().min(1).max(36)).max(150),
+  customInterestSlugs: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
 });
 
 const localRegionSchema = z.object({
@@ -73,6 +77,40 @@ export async function savePreferences(input: SavePreferencesInput): Promise<Save
       return { ok: false, error: normalized.error };
     }
 
+    const customInterests = normalizeInterestSlugList(
+      parsed.data.customInterestSlugs ?? existingPreferences?.customInterestSlugs ?? [],
+    );
+
+    if (!customInterests.ok) {
+      return { ok: false, error: customInterests.error };
+    }
+
+    if (customInterests.slugs.length > 0) {
+      const activeInterests = await getActiveInterests();
+      const activeSlugs = new Set(activeInterests.map((interest) => interest.slug));
+
+      // The active-interest cache is per process; a just-created interest may
+      // not be cached here yet. Fall back to a direct lookup before rejecting.
+      for (const slug of customInterests.slugs) {
+        if (activeSlugs.has(slug)) {
+          continue;
+        }
+
+        const found = await getInterestBySlug(slug);
+
+        if (found?.status === "active") {
+          activeSlugs.add(slug);
+        }
+      }
+
+      if (customInterests.slugs.some((slug) => !activeSlugs.has(slug))) {
+        return {
+          ok: false,
+          error: "Some interests are no longer available. Refresh and try again.",
+        };
+      }
+    }
+
     const session = await getServerAuthHelpers().createSessionClient();
 
     if (!session) {
@@ -112,6 +150,7 @@ export async function savePreferences(input: SavePreferencesInput): Promise<Save
     const data = {
       topicIds: selection.topicIds,
       subtopicIds: selection.subtopicIds,
+      customInterestSlugs: customInterests.slugs,
       onboardingCompletedAt: existingCompletedAt,
       updatedAt: now,
     };

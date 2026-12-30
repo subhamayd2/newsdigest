@@ -111,6 +111,10 @@ function permissionsFor(access: AccessMode): string[] {
   switch (access) {
     case "public-read":
       return [Permission.read(Role.any())];
+    case "public-create":
+      // Shared catalog rows: readable by anyone, created by signed-in users
+      // through validated Server Actions; no client update/delete.
+      return [Permission.read(Role.any()), Permission.create(Role.users())];
     case "user-create":
       // Create is table-level; rowSecurity keeps row contents owner-scoped.
       return [Permission.create(Role.users())];

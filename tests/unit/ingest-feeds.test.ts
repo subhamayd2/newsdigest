@@ -9,6 +9,11 @@ import { extractRssCandidates } from "../../functions/ingest-feeds/src/adapters/
 import { resolveGoogleNewsUrl } from "../../functions/ingest-feeds/src/fetch.js";
 import { parseFeed } from "../../functions/ingest-feeds/src/feed.js";
 import {
+  resolveIngestConfig,
+  runIngestion,
+  type IngestTables,
+} from "../../functions/ingest-feeds/src/ingest.js";
+import {
   canonicalizeUrl,
   extractFirstImageUrl,
   hashUrl,
@@ -404,4 +409,174 @@ test("rejects malformed Hacker News payloads", () => {
 test("rejects empty and unsupported feed documents", () => {
   assert.throws(() => parseFeed(""), /empty/);
   assert.throws(() => parseFeed("<html><body>not a feed</body></html>"), /Unsupported/);
+});
+
+type FakeRow = Record<string, unknown>;
+type FakeWrite = { tableId: string; rowId: string; data: FakeRow };
+
+function createFakeTables(seed: {
+  sources?: FakeRow[];
+  preferences?: FakeRow[];
+  interests?: FakeRow[];
+}) {
+  const created: FakeWrite[] = [];
+  const updated: FakeWrite[] = [];
+
+  const tables = {
+    async listRows({ tableId }: { tableId: string }) {
+      const rows =
+        tableId === "sources"
+          ? (seed.sources ?? [])
+          : tableId === "preferences"
+            ? (seed.preferences ?? [])
+            : tableId === "interests"
+              ? (seed.interests ?? [])
+              : [];
+      return { rows, total: rows.length };
+    },
+    async createRow({ tableId, rowId, data }: { tableId: string; rowId: string; data: FakeRow }) {
+      created.push({ tableId, rowId, data });
+      return { $id: rowId, ...data };
+    },
+    async updateRow({ tableId, rowId, data }: { tableId: string; rowId: string; data: FakeRow }) {
+      updated.push({ tableId, rowId, data });
+      return { $id: rowId, ...data };
+    },
+  } as unknown as IngestTables;
+
+  return { tables, created, updated };
+}
+
+const ingestConfig = resolveIngestConfig({ APPWRITE_DATABASE_ID: "test-db" });
+
+test("creates a shared Google News source for a followed custom interest", async () => {
+  const { tables, created, updated } = createFakeTables({
+    preferences: [{ customInterestSlugs: ["formula-1"] }],
+    interests: [
+      {
+        $id: "interest-row-1",
+        slug: "formula-1",
+        label: "Formula 1",
+        status: "active",
+      },
+    ],
+  });
+  let fetchCalls = 0;
+
+  const summary = await runIngestion({
+    tables,
+    config: ingestConfig,
+    now,
+    sourceId: "__none__",
+    fetchImpl: async () => {
+      fetchCalls += 1;
+      throw new Error("should not fetch");
+    },
+  });
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(summary.sources.length, 0);
+
+  const sourceWrite = created.find((write) => write.tableId === "sources");
+  assert.ok(sourceWrite);
+  assert.equal(sourceWrite.rowId, "interest-formula-1");
+  assert.deepEqual(sourceWrite.data, {
+    name: "Interest · Formula 1",
+    feedUrl: `https://news.google.com/rss/search?q=${encodeURIComponent("Formula 1 when:2d")}&hl=en-IN&gl=IN&ceid=IN:en`,
+    kind: "google_news",
+    siteUrl: "https://news.google.com/",
+    defaultSubtopicId: "world-geopolitics",
+    interestSlug: "formula-1",
+    itemLimit: 8,
+    active: true,
+  });
+
+  const interestLink = updated.find(
+    (write) => write.tableId === "interests" && write.rowId === "interest-row-1",
+  );
+  assert.ok(interestLink);
+  assert.equal(interestLink.data.sourceId, "interest-formula-1");
+});
+
+test("deactivates custom-interest sources that nobody follows", async () => {
+  const { tables, created, updated } = createFakeTables({
+    sources: [
+      {
+        $id: "interest-old-topic",
+        name: "Interest · Old topic",
+        feedUrl: "https://news.google.com/rss/search?q=old",
+        kind: "google_news",
+        siteUrl: "https://news.google.com/",
+        defaultSubtopicId: "world-geopolitics",
+        interestSlug: "old-topic",
+        active: true,
+      },
+    ],
+    interests: [{ $id: "interest-row-old", slug: "old-topic", label: "Old", status: "active" }],
+  });
+
+  await runIngestion({
+    tables,
+    config: ingestConfig,
+    now,
+    sourceId: "__none__",
+    fetchImpl: async () => {
+      throw new Error("should not fetch");
+    },
+  });
+
+  assert.equal(created.length, 0);
+  assert.ok(
+    updated.some(
+      (write) =>
+        write.tableId === "sources" &&
+        write.rowId === "interest-old-topic" &&
+        write.data.active === false,
+    ),
+  );
+});
+
+test("tags ingested custom-interest stories with interestSlug", async () => {
+  const { tables, created } = createFakeTables({
+    sources: [
+      {
+        $id: "interest-formula-1",
+        name: "Interest · Formula 1",
+        feedUrl: "https://example.com/interest.xml",
+        kind: "rss",
+        siteUrl: "https://example.com/",
+        defaultSubtopicId: "world-geopolitics",
+        interestSlug: "formula-1",
+        active: true,
+      },
+    ],
+    preferences: [{ customInterestSlugs: ["formula-1"] }],
+    interests: [
+      {
+        $id: "interest-row-1",
+        slug: "formula-1",
+        label: "Formula 1",
+        status: "active",
+        sourceId: "interest-formula-1",
+      },
+    ],
+  });
+
+  const summary = await runIngestion({
+    tables,
+    config: ingestConfig,
+    now,
+    fetchImpl: (async (url: RequestInfo | URL) => ({
+      ok: true,
+      status: 200,
+      url: String(url),
+      body: null,
+      text: async () => readFixture("rss.xml"),
+    })) as unknown as FetchLike,
+  });
+
+  assert.equal(summary.totals.inserted, 3);
+  const storyWrites = created.filter((write) => write.tableId === "stories");
+  assert.equal(storyWrites.length, 3);
+  assert.ok(storyWrites.every((write) => write.data.interestSlug === "formula-1"));
 });

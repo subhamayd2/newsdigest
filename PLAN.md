@@ -1,6 +1,6 @@
 # News Digest — Phase 1 Plan (Revision 9)
 
-**Status:** Active implementation — M0–M6 and M8 complete (M5 manual device QA pending); M7 next; M9 (user-defined interests) designed (see [HANDOFF.md](./HANDOFF.md))
+**Status:** Active implementation — M0–M6, M8, and M9 complete (M5 manual device QA pending); M7 next (see [HANDOFF.md](./HANDOFF.md))
 **Date:** 2026-12-29
 
 **Revision 5 changes:** finalized the 15-topic list (Local News replaces Auto & Mobility) and switched ingestion to free sources — Google News RSS, Reddit RSS, and direct publisher RSS/Atom — with per-kind source adapters. OpenRouter remains the v1 LLM provider.
@@ -16,6 +16,8 @@
 **Revision 10 changes:** added milestones/status updates for the post-M5 work (feed UX fixes, per-reader Local News region with device location/city autocomplete and on-demand multi-profile city sources, Jev classification confidence, batch size 80) and added **M8 — Scale & caching** covering request-path caching, rate limiting, prefetch reduction, CDN-cached Top Stories, and optimized For You queries/indexing.
 
 **Revision 11 changes:** designed **M9 — User-defined interests**: free-form custom interests stored separately from onboarding's 1–5 curated topic limit, canonicalized shared interest catalog, on-demand Google News sources, third feed stream with deduplicated cursor merge, moderation/caps, and acceptance criteria.
+
+**Revision 12 changes:** implemented and deployed **M9** — shared `interests` table, `createOrGetInterest` and preference validation, on-demand interest sources in `ingest-feeds`, three-stream For You merge, onboarding/Settings custom-interest editor, story-chip labels, live verification, and M9 tests.
 
 ## 1. Product summary
 
@@ -199,7 +201,7 @@ Appwrite Databases, database `news_digest` (IDs via env). Note for newer Appwrit
 
 ### `interests` (M9 user-defined custom interests)
 
-Shared canonical catalog of free-form reader interests (for example `formula-1`, `kolkata-metro`, `ai-policy`). Empty until M9 is implemented.
+Shared canonical catalog of free-form reader interests (for example `formula-1`, `kolkata-metro`, `ai-policy`). Populated as readers add interests; validated and rate-limited by the `createOrGetInterest` Server Action.
 
 | Attribute | Type | Req | Notes |
 |---|---|---|---|
@@ -327,7 +329,7 @@ Document ID = the user's Appwrite Auth user ID (one preferences row per user).
 - **Hacker News Algolia** — `search_by_date` queries for high-score link posts. The M3 seed keeps the supplied React query and adds a general top-stories query; self/text posts without an external URL are skipped, and the publisher name is derived from the linked URL.
 - **Direct publisher RSS/Atom** — free publisher feeds (e.g., BBC, The Guardian, The Hindu, Indian Express, NDTV, LiveMint) mapped to topics/subtopics; preferred where aggregator resolution or extraction is unreliable. Adding one is a `sources` row with `kind=rss`; any other free RSS feed (e.g., Hacker News) fits the same adapter.
 - **Seed mix (M3):** 15 Google News feeds covering all 15 topics (search queries for narrower topics and Local News), 2 Hacker News Algolia queries, and 30 direct RSS feeds across general news sections and tech/community sites (BBC, The Guardian, NPR, The Hindu, Mint, TechCrunch, The Verge, Ars Technica, MIT Technology Review, HackerRank, Medium, DEV, Product Hunt, and others). Every source gets `kind` and `defaultSubtopicId`; low-frequency sources can set `maxAgeHours`. Cap items per source per run and isolate failures. Check each provider's terms for this use and keep publisher attribution + outbound links.
-- **Custom-interest sources (M9, designed):** `ingest-feeds` reads active `interests`, creates/reuses one shared Google News source per interest (`id` `interest-<slug>`, `interestSlug`, `query = label + " when:2d"`, `itemLimit=8`, `defaultSubtopicId=world-geopolitics` as neutral classifier fallback, `region` null), and copies `interestSlug` onto inserted stories. Sources for disabled or unfollowed interests are deactivated/skipped. Global active-custom-interest cap (initial 50) bounds ingest runtime and queue growth; log custom-source creation/ingest counts.
+- **Custom-interest sources (M9, implemented):** `ingest-feeds` reads active `interests`, creates/reuses one shared Google News source per interest (`id` `interest-<slug>`, `interestSlug`, `query = label + " when:2d"`, `itemLimit=8`, `defaultSubtopicId=world-geopolitics` as neutral classifier fallback, `region` null), and copies `interestSlug` onto inserted stories. Sources for disabled or unfollowed interests are deactivated/skipped. Global active-custom-interest cap (initial 50) bounds ingest runtime and queue growth; log custom-source creation/ingest counts.
 
 ### 8.2 `process-stories` (scheduled worker)
 
@@ -415,7 +417,7 @@ A daily cleanup Function (or worker step) deletes failed candidates older than 7
 
 **Saved page:** protected server-rendered list of saved stories with TLDR/preview and remove actions; empty state; unauthenticated access redirects to `/login?next=/saved`.
 
-**Custom interests (M9, designed):** Onboarding and Settings share a `CustomInterestsEditor` — free-form input with autocomplete over active shared interests, “Add interest” action, removable chips, inline validation, and a max of 5 custom interests. Copy makes clear custom interests are extra and **do not count toward onboarding's 1–5 curated desks**. Feed cards whose story comes from a followed custom-interest source show the custom interest label as the chip (falling back to curated subtopic/topic). Disabled interests are hidden from suggestions and feeds.
+**Custom interests (M9):** Onboarding and Settings share a `CustomInterestsEditor` — free-form input with autocomplete over active shared interests, “Add interest” action, removable chips, inline validation, and a max of 5 custom interests. Copy makes clear custom interests are extra and **do not count toward onboarding's 1–5 curated desks**. Feed cards whose story comes from a followed custom-interest source show the custom interest label as the chip (falling back to curated subtopic/topic). Disabled interests are hidden from suggestions and feeds.
 
 **Auth:** shadcn form components with React Hook Form + Zod; inline field errors and mapped Appwrite error messages; `next` redirect targets validated as relative paths. Sign-up redirects to onboarding; sign-in to `next` or `/`. Password reset/email verification depend on Appwrite's email configuration.
 
@@ -520,7 +522,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 | M6 Saves & sharing | Done | S–M | Bookmarks, saved page, share, story page with metadata |
 | M7 Hardening & deploy | Next | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
 | M8 Scale & caching | Done | M | Taxonomy/Top Stories caching, rate limiting, prefetch reduction, CDN-cached Top feed, optimized For You queries/indexing |
-| M9 User-defined interests | Designed (pending) | M–L | Free-form custom interests outside onboarding's 1–5 curated limit, shared on-demand interest sources, preference storage, 3-stream deduplicated feed merge, moderation/caps |
+| M9 User-defined interests | Done | M–L | Free-form custom interests outside onboarding's 1–5 curated limit, shared on-demand interest sources, preference storage, 3-stream deduplicated feed merge, moderation/caps |
 
 **M0 — Foundations (done)**
 - Scaffold Next.js (TS, App Router), Tailwind, shadcn/ui with dark tokens; fonts; lint/format/typecheck scripts.
@@ -596,7 +598,7 @@ Query/indexing fixes:
 
 - **Done when:** warm For You/Top feed requests hit a documented low Appwrite-read count (target ≤ 4 reads, no taxonomy re-fetch); Top Stories is served from cache/CDN without DB reads on hits; For You caching never leaks between users; a load test at a defined concurrency (e.g. 50 concurrent feed requests) shows error rate < 1% and recorded p95 latency with before/after numbers; rate limits return 429 with `Retry-After`; pagination tests cover local-region filtering with no duplicates; client prefetch request count is reduced and measured.
 
-**M9 — User-defined interests (designed; pending)**
+**M9 — User-defined interests (done)**
 
 Goal: let readers follow anything they want beyond the curated 15 topics / 61 subtopics, without losing feed quality, predictable LLM/ingest cost, or safety. Curated topics remain the onboarding requirement (1–5); custom interests are separate and **do not count toward the onboarding 1–5 limit**.
 
@@ -610,6 +612,15 @@ Design decisions:
 - **DTO/UI:** add optional `interestName` (resolved from followed/tagged `interestSlug`) to `FeedStory`; card chip prefers the custom interest label when present. Onboarding/Settings use a shared `CustomInterestsEditor` with autocomplete from active interests, add/remove chips, separate max-5 counter/helper text, and explicit copy that custom interests are extra and don't count toward the 1–5 curated desks.
 - **Abuse/moderation:** sanitize labels before constructing Google News query strings (strip search operators/quotes), reject URLs/unsafe terms, rate-limit add/remove mutations, cap active interests/sources, never let users supply arbitrary feed URLs, and support disabling an interest (`status=disabled`) without breaking preferences/feeds (filter inactive slugs at read time).
 
+Implementation notes:
+- Applied the schema live (`interests` table with `slug_unique` and `status_created` indexes; `sources.interestSlug`; `stories.interestSlug` + `stories.status_source_published` index; `preferences.customInterestSlugs` array) via `npm run appwrite:setup`.
+- `src/lib/interests/`: `validation.ts` (`validateInterestLabel`, `slugifyInterestLabel`, `normalizeInterestSlugList`, max 5, global active cap 50, blocklist/charset/URL rejection), `queries.ts` (60s active-interest cache + slug lookup), `actions.ts` (`createOrGetInterest` with session-client create, unique-slug race fallback, per-user creation rate limit, cache clear + revalidation).
+- `savePreferences` accepts optional `customInterestSlugs`, normalizes/caps to 5, validates against active interests with a direct-lookup fallback for cross-process cache freshness, stores the array, and invalidates preferences cache.
+- `ingest-feeds` reads preferences (paginated) for followed custom-interest slugs, creates/reactivates a shared Google News source per followed active interest (`interest-<slug>`, query `<label> when:2d`, `itemLimit=8`, neutral default subtopic `world-geopolitics`), links `interests.sourceId`, copies `interestSlug` onto story rows, and deactivates sources for unfollowed/disabled interests; active sources are paginated. Deployed as `ingest-feeds` `6b3487252bd8c7a589eb`.
+- For You queries a third stream (active followed-interest source IDs via `status_source_published`), cursor payload includes `{a,b,c}`, `mergeFeedStreams` dedupes story IDs globally and advances skipped stream cursors; Top Stories skips stories from disabled interests and only shows labels for active interests; DTO adds optional `interestName`; story card/saved/share story page prefer the custom-interest chip. Onboarding/Settings use `CustomInterestsEditor` (suggestions, chips, add/remove, separate max-5 counter, copy that interests do not count toward 1–5 curated desks).
+- Verified live with a temporary account and cleaned up afterwards: session user created an `interests` row and preferences row; deployed `ingest-feeds` created the shared `interest-formula-1` source, linked the interest row, and inserted 8 stories tagged `interestSlug: formula-1` (itemLimit 8, 100 fetched); with one temporary story marked ready, For You paginated 72 unique sorted stories across 4 pages with no duplicates and returned the custom-interest story with `interestName: Formula 1`. Schema and all temporary test rows/account were removed after verification.
+- Tests added: `src/lib/interests/validation.test.ts` (canonicalization, rejection cases, list caps), 3-stream cursor/merge/dedupe cases, and ingestion tests for shared source creation, unfollowed-source deactivation, and `interestSlug` story tagging. Suite is now **83 passing tests**.
+
 - **Done when:** a reader can add up to 5 free-form interests in onboarding and/or Settings without consuming curated 1–5 slots; labels canonicalize/dedupe/reuse shared interests and invalid/disabled/over-cap inputs are rejected server-side and client-side; `ingest-feeds` creates shared interest sources on demand and tags stories with `interestSlug`; For You returns merged curated + regional Local News + custom-interest stories across pages with no duplicates and correct cursor advancement (unit tests for 3-stream merge/dedupe, selection/validation, ingestion custom source creation); Top Stories includes custom-interest stories; UI/accessibility and queue/ingest limits are verified; docs updated.
 
 ### Current status and open follow-ups (2026-12-30)
@@ -617,11 +628,11 @@ Design decisions:
 - **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 80, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
 - **Data snapshot (17:23 UTC):** 809 stories — 71 ready (20 fixtures + 51 LLM-processed), 626 pending, 112 failed. The ready set covers 44 RSS, 7 Hacker News Algolia, and the 20 fixtures. Pending: 493 RSS, 117 Google News, 16 Hacker News. Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
 - **Validation:** the six-model summary comparison is in README; Jev 1.16 classification validation published 19/19 stories (15 direct choices, 4 source-default fallbacks).
-- **Open follow-ups:** Google News link resolution, per-reader Local News region (device location/city autocomplete with generic on-demand city sources), classification confidence storage, batch size 80, and M8 scale/caching are deployed; keep the hourly backlog and Function runtime under review; manual iOS/Android feed QA remains; M5 (reels feed), M6 (saves and sharing), and M8 (scale and caching) are complete; M7 (hardening and deploy) is next; M9 (user-defined interests) is designed and pending implementation.
+- **Open follow-ups:** Google News link resolution, per-reader Local News region (device location/city autocomplete with generic on-demand city sources), classification confidence storage, batch size 80, and M8 scale/caching are deployed; keep the hourly backlog and Function runtime under review; manual iOS/Android feed QA remains; M5 (reels feed), M6 (saves and sharing), M8 (scale and caching), and M9 (user-defined interests) are complete; M7 (hardening and deploy) is next.
 
 ## 14. Testing and QA
 
-**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 76 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, onboarding 1–5 cap, Settings full-catalog selection, minimum 1); Local News region resolution/matching; bookmark validation/order helpers and share URL/Web Share/clipboard fallbacks; TTL cache behavior, feed cursor codec, and rate limiting; feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 added bookmark/share tests; M8 added cache/cursor/merge/rate-limit tests. M9 will add custom-interest label/slug validation, shared-interest reuse/caps, ingestion custom-source creation/tagging, and 3-stream merge/dedupe cursor tests.
+**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 83 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, onboarding 1–5 cap, Settings full-catalog selection, minimum 1); Local News region resolution/matching; bookmark validation/order helpers and share URL/Web Share/clipboard fallbacks; TTL cache behavior, feed cursor codec, and rate limiting; feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 added bookmark/share tests; M8 added cache/cursor/merge/rate-limit tests. M9 added custom-interest label/slug validation (`src/lib/interests/validation.test.ts`), 3-stream cursor/merge/dedupe tests, and ingestion tests for shared-interest source creation, deactivation, and story `interestSlug` tagging.
 
 **Chain tests** use fixture HTML/RSS and fake LLM/Jev adapters; no network calls are made in unit tests. Adapter tests mock HTTP for OpenRouter success, malformed responses, 429, 401/402 errors, and timeouts, plus Jev choice/refusal/error responses. Live model validation is run through the deployed Function using `?storyIds=...`; integration tests against a dedicated Appwrite dev/test project are still a target.
 
@@ -667,10 +678,10 @@ Design decisions:
 - `NEXT_PUBLIC_APPWRITE_ENDPOINT`, `NEXT_PUBLIC_APPWRITE_PROJECT_ID`, `NEXT_PUBLIC_APP_URL`
 - `APPWRITE_API_KEY` (server-only; current scopes include public content reads plus `users.read`, `users.write`, and `sessions.write` for SSR auth)
 - `APPWRITE_DATABASE_ID`
-- `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_BOOKMARKS_COLLECTION_ID`, `APPWRITE_TOPICS_COLLECTION_ID`, `APPWRITE_SUBTOPICS_COLLECTION_ID`, `APPWRITE_PREFERENCES_COLLECTION_ID`
+- `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_BOOKMARKS_COLLECTION_ID`, `APPWRITE_TOPICS_COLLECTION_ID`, `APPWRITE_SUBTOPICS_COLLECTION_ID`, `APPWRITE_INTERESTS_COLLECTION_ID`, `APPWRITE_PREFERENCES_COLLECTION_ID`
 
 **Function `ingest-feeds`**
-- `APPWRITE_DATABASE_ID`, `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_SOURCES_COLLECTION_ID`
+- `APPWRITE_DATABASE_ID`, `APPWRITE_STORIES_COLLECTION_ID`, `APPWRITE_SOURCES_COLLECTION_ID`, `APPWRITE_PREFERENCES_COLLECTION_ID`, `APPWRITE_INTERESTS_COLLECTION_ID`
 - `FEED_ITEM_LIMIT`, `MAX_AGE_HOURS`
 
 **Function `process-stories`**
@@ -685,4 +696,4 @@ Design decisions:
 
 ## 17. Next step
 
-M0–M6 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation, and saves/sharing with bookmarks, `/saved`, share fallback, and `/story/[id]` metadata. The next milestone is M7 (hardening and deploy). M8 (scale and caching) is complete; **M9 (user-defined interests) is designed in this plan** and pending implementation after M7 unless reprioritized. Before or alongside M7: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
+M0–M6, M8, and M9 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation, saves/sharing with bookmarks, `/saved`, share fallback, and `/story/[id]` metadata, scale/caching, and user-defined custom interests with shared on-demand sources and a three-stream For You feed. The next milestone is M7 (hardening and deploy). Before or alongside M7: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.

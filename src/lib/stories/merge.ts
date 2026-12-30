@@ -1,16 +1,17 @@
 import type { FeedStory } from "@/lib/stories/types";
 
+export type FeedStreamKey = "a" | "b" | "c";
+
+const STREAM_ORDER: Record<FeedStreamKey, number> = { a: 0, b: 1, c: 2 };
+
 export type MergeEntry = {
   story: FeedStory;
   rowId: string;
   publishedAt: number;
-  stream: "a" | "b";
+  stream: FeedStreamKey;
 };
 
-export type MergeCursor = {
-  a: string | null;
-  b: string | null;
-};
+export type MergeCursor = Record<FeedStreamKey, string | null>;
 
 export type MergedFeedPage = {
   stories: FeedStory[];
@@ -18,44 +19,52 @@ export type MergedFeedPage = {
 };
 
 /**
- * Merges two independently paged streams (non-local stories and regional
- * Local News stories) newest-first. Ties preserve each stream's own Appwrite
- * order and put stream A first, so per-stream cursorAfter pagination never
- * drops a same-timestamp row.
+ * Merges independently paged streams (curated non-local, regional Local News,
+ * custom interests) newest-first. Ties preserve each stream's own Appwrite
+ * order and follow A → B → C priority, so per-stream cursorAfter pagination
+ * never drops a same-timestamp row. Duplicate story IDs are skipped globally
+ * while their stream cursors still advance past the skipped row.
  */
 export function mergeFeedStreams(
-  nonLocalEntries: readonly MergeEntry[],
-  localEntries: readonly MergeEntry[],
+  entries: readonly MergeEntry[],
   limit: number,
   previousCursor: MergeCursor,
 ): MergedFeedPage {
-  const merged = [...nonLocalEntries, ...localEntries].sort((left, right) => {
+  const merged = [...entries].sort((left, right) => {
     if (left.publishedAt !== right.publishedAt) {
       return right.publishedAt - left.publishedAt;
     }
 
     if (left.stream !== right.stream) {
-      return left.stream === "a" ? -1 : 1;
+      return STREAM_ORDER[left.stream] - STREAM_ORDER[right.stream];
     }
 
     return 0;
   });
 
-  const pageEntries = merged.slice(0, limit);
-  const hasMore = merged.length > limit;
-  let lastA = previousCursor.a;
-  let lastB = previousCursor.b;
+  const cursor: MergeCursor = { ...previousCursor };
+  const seen = new Set<string>();
+  const page: FeedStory[] = [];
+  let consumed = 0;
 
-  for (const entry of pageEntries) {
-    if (entry.stream === "a") {
-      lastA = entry.rowId;
-    } else {
-      lastB = entry.rowId;
+  for (const entry of merged) {
+    if (page.length >= limit) {
+      break;
     }
+
+    consumed += 1;
+    cursor[entry.stream] = entry.rowId;
+
+    if (seen.has(entry.story.id)) {
+      continue;
+    }
+
+    seen.add(entry.story.id);
+    page.push(entry.story);
   }
 
   return {
-    stories: pageEntries.map((entry) => entry.story),
-    nextCursor: hasMore ? { a: lastA, b: lastB } : null,
+    stories: page,
+    nextCursor: consumed < merged.length ? cursor : null,
   };
 }

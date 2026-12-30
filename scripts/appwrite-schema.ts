@@ -72,7 +72,7 @@ export type IndexSpec = {
  *   so the contents of each row are controlled by row-level permissions.
  * - private: no table-level client permissions; server/function keys only.
  */
-export type AccessMode = "public-read" | "user-create" | "private";
+export type AccessMode = "public-read" | "user-create" | "public-create" | "private";
 
 export type TableSpec = {
   name: string;
@@ -83,11 +83,13 @@ export type TableSpec = {
   indexes: readonly IndexSpec[];
 };
 
-export type TableKey = "topics" | "subtopics" | "sources" | "stories" | "preferences" | "bookmarks";
+export type TableKey =
+  "topics" | "subtopics" | "interests" | "sources" | "stories" | "preferences" | "bookmarks";
 
 export const TABLE_KEYS: readonly TableKey[] = [
   "topics",
   "subtopics",
+  "interests",
   "sources",
   "stories",
   "preferences",
@@ -150,6 +152,37 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
     ],
   },
 
+  interests: {
+    name: "Interests",
+    description: "Shared canonical catalog of reader-defined custom interests (M9).",
+    access: "public-create",
+    rowSecurity: true,
+    columns: [
+      { key: "slug", type: "string", size: 60, required: true },
+      { key: "label", type: "string", size: 80, required: true },
+      { key: "query", type: "string", size: 200, required: false },
+      { key: "sourceId", type: "string", size: 36, required: false },
+      {
+        key: "status",
+        type: "enum",
+        elements: ["active", "disabled"],
+        required: true,
+      },
+      { key: "createdBy", type: "string", size: 36, required: false },
+      { key: "createdAt", type: "datetime", required: true },
+      { key: "updatedAt", type: "datetime", required: true },
+    ],
+    indexes: [
+      { key: "slug_unique", type: "unique", columns: ["slug"] },
+      {
+        key: "status_created",
+        type: "key",
+        columns: ["status", "createdAt"],
+        orders: ["asc", "asc"],
+      },
+    ],
+  },
+
   sources: {
     name: "Sources",
     description:
@@ -180,6 +213,13 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         size: 40,
         required: false,
         description: "Local News region slug for region-scoped local sources.",
+      },
+      {
+        key: "interestSlug",
+        type: "string",
+        size: 60,
+        required: false,
+        description: "Custom-interest slug for M9 on-demand interest sources.",
       },
       { key: "logoUrl", type: "string", size: 2048, required: false },
       { key: "active", type: "boolean", required: true },
@@ -233,6 +273,13 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         size: 40,
         required: false,
         description: "Local News region slug copied from the source, when region-scoped.",
+      },
+      {
+        key: "interestSlug",
+        type: "string",
+        size: 60,
+        required: false,
+        description: "Custom-interest slug copied from an M9 interest source.",
       },
       { key: "title", type: "string", size: 300, required: true },
       { key: "rawExcerpt", type: "string", size: 1000, required: false },
@@ -308,6 +355,12 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         orders: ["asc", "asc", "asc", "desc"],
       },
       {
+        key: "status_source_published",
+        type: "key",
+        columns: ["status", "sourceId", "publishedAt"],
+        orders: ["asc", "asc", "desc"],
+      },
+      {
         key: "status_next_attempt",
         type: "key",
         columns: ["status", "nextAttemptAt"],
@@ -337,6 +390,14 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         size: 120,
         required: false,
         description: "Reader's Local News place name (e.g. Coimbatore, Tamil Nadu).",
+      },
+      {
+        key: "customInterestSlugs",
+        type: "string",
+        size: 60,
+        required: false,
+        array: true,
+        description: "M9 custom-interest slugs; max 5, separate from curated topics.",
       },
       { key: "onboardingCompletedAt", type: "datetime", required: false },
       { key: "updatedAt", type: "datetime", required: true },

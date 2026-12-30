@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { TopicPicker } from "@/components/topics/topic-picker";
+import { getActiveInterests } from "@/lib/interests/queries";
 import { ONBOARDING_MAX_TOPICS } from "@/lib/preferences/selection";
 import { requireOnboardingFlow } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
@@ -14,7 +15,7 @@ export const instant = false;
 
 export default async function OnboardingPage() {
   const { preferences } = await requireOnboardingFlow();
-  const topics = await getTaxonomy();
+  const [topics, availableInterests] = await Promise.all([getTaxonomy(), getActiveInterests()]);
 
   return (
     <main className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">
@@ -42,6 +43,8 @@ export default async function OnboardingPage() {
             initialSubtopicIds={preferences?.subtopicIds ?? []}
             submitLabel="Continue"
             maxTopics={ONBOARDING_MAX_TOPICS}
+            availableInterests={availableInterests}
+            initialCustomInterestSlugs={preferences?.customInterestSlugs ?? []}
           />
         </div>
       </div>

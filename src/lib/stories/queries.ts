@@ -2,8 +2,9 @@ import "server-only";
 
 import { Query } from "node-appwrite";
 
-import { DEFAULT_LOCAL_REGION } from "@/lib/preferences/regions";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
+import { getActiveInterests, type ActiveInterest } from "@/lib/interests/queries";
+import { DEFAULT_LOCAL_REGION } from "@/lib/preferences/regions";
 import { decodeFeedCursor, encodeFeedCursor } from "@/lib/stories/cursor";
 import { mergeFeedStreams, type MergeEntry } from "@/lib/stories/merge";
 import { resolveFollowedSubtopicIds } from "@/lib/stories/selection";
@@ -22,27 +23,16 @@ export type FeedQueryInput = {
   topicIds?: readonly string[];
   subtopicIds?: readonly string[];
   localRegion?: string | null;
+  customInterestSlugs?: readonly string[];
   cursor?: string | null;
   limit?: number;
 };
 
-type TaxonomyNames = {
+type StoryNames = {
   topicNames: Map<string, string>;
   subtopicNames: Map<string, string>;
+  interestNames: Map<string, string>;
 };
-
-function buildTaxonomyNames(taxonomy: Awaited<ReturnType<typeof getTaxonomy>>): TaxonomyNames {
-  const topicNames = new Map(taxonomy.map((topic) => [topic.id, topic.name]));
-  const subtopicNames = new Map<string, string>();
-
-  for (const topic of taxonomy) {
-    for (const subtopic of topic.subtopics) {
-      subtopicNames.set(subtopic.id, subtopic.name);
-    }
-  }
-
-  return { topicNames, subtopicNames };
-}
 
 function clampLimit(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) {
@@ -69,7 +59,38 @@ function compactString(value: unknown): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function mapStoryRow(row: Record<string, unknown>, names: TaxonomyNames): FeedStory | null {
+function buildTaxonomyNames(taxonomy: Awaited<ReturnType<typeof getTaxonomy>>): {
+  topicNames: Map<string, string>;
+  subtopicNames: Map<string, string>;
+} {
+  const topicNames = new Map(taxonomy.map((topic) => [topic.id, topic.name]));
+  const subtopicNames = new Map<string, string>();
+
+  for (const topic of taxonomy) {
+    for (const subtopic of topic.subtopics) {
+      subtopicNames.set(subtopic.id, subtopic.name);
+    }
+  }
+
+  return { topicNames, subtopicNames };
+}
+
+async function loadStoryNames(
+  taxonomy: Awaited<ReturnType<typeof getTaxonomy>>,
+): Promise<{ names: StoryNames; activeInterests: ActiveInterest[] }> {
+  const taxonomyNames = buildTaxonomyNames(taxonomy);
+  const activeInterests = await getActiveInterests();
+
+  return {
+    names: {
+      ...taxonomyNames,
+      interestNames: new Map(activeInterests.map((interest) => [interest.slug, interest.label])),
+    },
+    activeInterests,
+  };
+}
+
+function mapStoryRow(row: Record<string, unknown>, names: StoryNames): FeedStory | null {
   const id = compactString(row.$id);
   const title = compactString(row.title);
   const summary = compactString(row.summary);
@@ -89,8 +110,13 @@ function mapStoryRow(row: Record<string, unknown>, names: TaxonomyNames): FeedSt
 
   const topicId = typeof row.topicId === "string" ? row.topicId : "";
   const subtopicId = typeof row.subtopicId === "string" ? row.subtopicId : "";
+  const interestSlug =
+    typeof row.interestSlug === "string" && row.interestSlug.trim() !== ""
+      ? row.interestSlug.trim()
+      : null;
   const imageUrl =
     typeof row.imageUrl === "string" && row.imageUrl.trim() !== "" ? row.imageUrl : null;
+  const interestName = interestSlug ? names.interestNames.get(interestSlug) : undefined;
 
   return {
     id,
@@ -102,6 +128,7 @@ function mapStoryRow(row: Record<string, unknown>, names: TaxonomyNames): FeedSt
     imageUrl,
     topicName: names.topicNames.get(topicId) ?? "",
     subtopicName: names.subtopicNames.get(subtopicId) ?? "",
+    ...(interestName ? { interestName } : {}),
     publishedAt,
   };
 }
@@ -135,7 +162,8 @@ export async function getReadyStoryById(storyId: string): Promise<FeedStory | nu
   }
 
   const taxonomy = await getTaxonomy();
-  return mapStoryRow(record, buildTaxonomyNames(taxonomy));
+  const { names } = await loadStoryNames(taxonomy);
+  return mapStoryRow(record, names);
 }
 
 export async function getReadyStoriesByIds(ids: readonly string[]): Promise<FeedStory[]> {
@@ -146,7 +174,7 @@ export async function getReadyStoriesByIds(ids: readonly string[]): Promise<Feed
   }
 
   const taxonomy = await getTaxonomy();
-  const names = buildTaxonomyNames(taxonomy);
+  const { names } = await loadStoryNames(taxonomy);
   const tables = getReadTablesDB();
   const appwriteIds = getAppwriteIds();
   const stories: FeedStory[] = [];
@@ -175,7 +203,11 @@ export async function getReadyStoriesByIds(ids: readonly string[]): Promise<Feed
   return stories;
 }
 
-function mapStreamEntry(row: unknown, names: TaxonomyNames, stream: "a" | "b"): MergeEntry | null {
+function mapStreamEntry(
+  row: unknown,
+  names: StoryNames,
+  stream: "a" | "b" | "c",
+): MergeEntry | null {
   const story = mapStoryRow(row as Record<string, unknown>, names);
 
   if (!story) {
@@ -194,8 +226,9 @@ async function fetchStoryStream(options: {
   queries: string[];
   cursor: string | null;
   chunkSize: number;
-  names: TaxonomyNames;
-  stream: "a" | "b";
+  names: StoryNames;
+  stream: "a" | "b" | "c";
+  skipInactiveInterest?: boolean;
 }): Promise<MergeEntry[]> {
   const ids = getAppwriteIds();
   const queries = [...options.queries, Query.orderDesc("publishedAt")];
@@ -213,6 +246,14 @@ async function fetchStoryStream(options: {
   });
 
   return result.rows.flatMap((row) => {
+    if (options.skipInactiveInterest) {
+      const interestSlug = typeof row.interestSlug === "string" ? row.interestSlug.trim() : "";
+
+      if (interestSlug && !options.names.interestNames.has(interestSlug)) {
+        return [];
+      }
+    }
+
     const entry = mapStreamEntry(row, options.names, options.stream);
     return entry ? [entry] : [];
   });
@@ -221,7 +262,7 @@ async function fetchStoryStream(options: {
 export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
   const limit = clampLimit(input.limit);
   const taxonomy = await getTaxonomy();
-  const names = buildTaxonomyNames(taxonomy);
+  const { names, activeInterests } = await loadStoryNames(taxonomy);
   const parsedCursor = input.cursor ? decodeFeedCursor(input.cursor) : null;
 
   if (input.view === "top") {
@@ -231,6 +272,7 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
       chunkSize: limit + 1,
       names,
       stream: "a",
+      skipInactiveInterest: true,
     });
     const page = entries.slice(0, limit);
     const hasMore = entries.length > limit;
@@ -238,7 +280,7 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
 
     return {
       stories: page.map((entry) => entry.story),
-      nextCursor: hasMore && last ? encodeFeedCursor({ a: last.rowId, b: null }) : null,
+      nextCursor: hasMore && last ? encodeFeedCursor({ a: last.rowId, b: null, c: null }) : null,
     };
   }
 
@@ -246,8 +288,20 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
     topicIds: input.topicIds ?? [],
     subtopicIds: input.subtopicIds ?? [],
   });
+  const followedCustomSlugs = new Set(
+    (input.customInterestSlugs ?? [])
+      .map((slug) => (typeof slug === "string" ? slug.trim() : ""))
+      .filter((slug) => slug.length > 0),
+  );
+  const customSourceIds = [
+    ...new Set(
+      activeInterests.flatMap((interest) =>
+        followedCustomSlugs.has(interest.slug) && interest.sourceId ? [interest.sourceId] : [],
+      ),
+    ),
+  ];
 
-  if (followedSubtopicIds.length === 0) {
+  if (followedSubtopicIds.length === 0 && customSourceIds.length === 0) {
     return { stories: [], nextCursor: null };
   }
 
@@ -263,72 +317,75 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
     typeof input.localRegion === "string" && input.localRegion.trim() !== ""
       ? input.localRegion.trim()
       : DEFAULT_LOCAL_REGION;
-
-  if (nonLocalSubtopicIds.length === 0) {
-    const entries = await fetchStoryStream({
-      queries: [
-        Query.equal("status", "ready"),
-        Query.equal("subtopicId", localSubtopicIds),
-        Query.equal("region", readerRegion),
-      ],
-      cursor: parsedCursor?.b ?? null,
-      chunkSize: limit + 1,
-      names,
-      stream: "b",
-    });
-    const page = entries.slice(0, limit);
-    const hasMore = entries.length > limit;
-    const last = page[page.length - 1];
-
-    return {
-      stories: page.map((entry) => entry.story),
-      nextCursor: hasMore && last ? encodeFeedCursor({ a: null, b: last.rowId }) : null,
-    };
-  }
-
-  if (localSubtopicIds.length === 0) {
-    const entries = await fetchStoryStream({
-      queries: [Query.equal("status", "ready"), Query.equal("subtopicId", nonLocalSubtopicIds)],
-      cursor: parsedCursor?.a ?? null,
-      chunkSize: limit + 1,
-      names,
-      stream: "a",
-    });
-    const page = entries.slice(0, limit);
-    const hasMore = entries.length > limit;
-    const last = page[page.length - 1];
-
-    return {
-      stories: page.map((entry) => entry.story),
-      nextCursor: hasMore && last ? encodeFeedCursor({ a: last.rowId, b: null }) : null,
-    };
-  }
-
-  const [nonLocalEntries, localEntries] = await Promise.all([
-    fetchStoryStream({
-      queries: [Query.equal("status", "ready"), Query.equal("subtopicId", nonLocalSubtopicIds)],
-      cursor: parsedCursor?.a ?? null,
-      chunkSize: limit + 1,
-      names,
-      stream: "a",
-    }),
-    fetchStoryStream({
-      queries: [
-        Query.equal("status", "ready"),
-        Query.equal("subtopicId", localSubtopicIds),
-        Query.equal("region", readerRegion),
-      ],
-      cursor: parsedCursor?.b ?? null,
-      chunkSize: limit + 1,
-      names,
-      stream: "b",
-    }),
-  ]);
-
-  const merged = mergeFeedStreams(nonLocalEntries, localEntries, limit, {
+  const previousCursor = {
     a: parsedCursor?.a ?? null,
     b: parsedCursor?.b ?? null,
-  });
+    c: parsedCursor?.c ?? null,
+  };
+  const fetches: Promise<MergeEntry[]>[] = [];
+  const streamEntries: MergeEntry[] = [];
+
+  if (nonLocalSubtopicIds.length > 0) {
+    fetches.push(
+      fetchStoryStream({
+        queries: [
+          Query.equal("status", "ready"),
+          Query.equal("subtopicId", nonLocalSubtopicIds),
+          Query.isNull("interestSlug"),
+        ],
+        cursor: previousCursor.a,
+        chunkSize: limit + 1,
+        names,
+        stream: "a",
+      }).then((entries) => {
+        streamEntries.push(...entries);
+        return entries;
+      }),
+    );
+  }
+
+  if (localSubtopicIds.length > 0) {
+    fetches.push(
+      fetchStoryStream({
+        queries: [
+          Query.equal("status", "ready"),
+          Query.equal("subtopicId", localSubtopicIds),
+          Query.equal("region", readerRegion),
+          Query.isNull("interestSlug"),
+        ],
+        cursor: previousCursor.b,
+        chunkSize: limit + 1,
+        names,
+        stream: "b",
+      }).then((entries) => {
+        streamEntries.push(...entries);
+        return entries;
+      }),
+    );
+  }
+
+  if (customSourceIds.length > 0) {
+    fetches.push(
+      fetchStoryStream({
+        queries: [Query.equal("status", "ready"), Query.equal("sourceId", customSourceIds)],
+        cursor: previousCursor.c,
+        chunkSize: limit + 1,
+        names,
+        stream: "c",
+      }).then((entries) => {
+        streamEntries.push(...entries);
+        return entries;
+      }),
+    );
+  }
+
+  if (fetches.length === 0) {
+    return { stories: [], nextCursor: null };
+  }
+
+  await Promise.all(fetches);
+
+  const merged = mergeFeedStreams(streamEntries, limit, previousCursor);
 
   return {
     stories: merged.stories,

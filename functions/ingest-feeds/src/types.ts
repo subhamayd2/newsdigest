@@ -8,6 +8,7 @@ export type SourceRow = {
   siteUrl: string;
   defaultSubtopicId: string;
   region?: string | null;
+  interestSlug?: string | null;
   logoUrl?: string | null;
   active: boolean;
   lastFetchedAt?: string | null;

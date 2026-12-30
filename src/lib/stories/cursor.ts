@@ -6,6 +6,7 @@ const cursorPayloadSchema = z
   .object({
     a: rowIdSchema.nullable(),
     b: rowIdSchema.nullable(),
+    c: rowIdSchema.nullable().optional(),
   })
   .strict();
 
@@ -14,12 +15,16 @@ export type FeedCursor = {
   a: string | null;
   /** Last consumed row ID of the regional Local News stream. */
   b: string | null;
+  /** Last consumed row ID of the custom-interest stream. */
+  c: string | null;
 };
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,200}$/;
 
 export function encodeFeedCursor(cursor: FeedCursor): string {
-  return Buffer.from(JSON.stringify(cursor), "utf8").toString("base64url");
+  return Buffer.from(JSON.stringify({ a: cursor.a, b: cursor.b, c: cursor.c }), "utf8").toString(
+    "base64url",
+  );
 }
 
 export function decodeFeedCursor(token: string): FeedCursor | null {
@@ -30,7 +35,12 @@ export function decodeFeedCursor(token: string): FeedCursor | null {
   try {
     const parsed: unknown = JSON.parse(Buffer.from(token, "base64url").toString("utf8"));
     const result = cursorPayloadSchema.safeParse(parsed);
-    return result.success ? result.data : null;
+
+    if (!result.success) {
+      return null;
+    }
+
+    return { a: result.data.a, b: result.data.b, c: result.data.c ?? null };
   } catch {
     return null;
   }

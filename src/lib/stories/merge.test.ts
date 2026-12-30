@@ -19,7 +19,7 @@ function story(id: string): FeedStory {
   };
 }
 
-function entry(id: string, publishedAt: number, stream: "a" | "b"): MergeEntry {
+function entry(id: string, publishedAt: number, stream: "a" | "b" | "c"): MergeEntry {
   const item = story(id);
   return {
     story: { ...item, publishedAt: new Date(publishedAt).toISOString() },
@@ -29,70 +29,76 @@ function entry(id: string, publishedAt: number, stream: "a" | "b"): MergeEntry {
   };
 }
 
+const emptyCursor = { a: null, b: null, c: null };
+
 test("merges streams newest first and advances each stream cursor", () => {
   const result = mergeFeedStreams(
-    [entry("a1", 300, "a"), entry("a2", 100, "a")],
-    [entry("b1", 200, "b")],
-    2,
-    { a: null, b: null },
+    [entry("a1", 300, "a"), entry("a2", 100, "a"), entry("b1", 200, "b"), entry("c1", 250, "c")],
+    3,
+    emptyCursor,
   );
 
   assert.deepEqual(
     result.stories.map((item) => item.id),
-    ["a1", "b1"],
+    ["a1", "c1", "b1"],
   );
-  assert.deepEqual(result.nextCursor, { a: "a1", b: "b1" });
+  assert.deepEqual(result.nextCursor, { a: "a1", b: "b1", c: "c1" });
 });
 
-test("keeps same-timestamp entries stable within a stream and puts stream A first", () => {
+test("keeps same-timestamp entries stable within a stream and puts A then B then C", () => {
   const result = mergeFeedStreams(
-    [entry("a1", 100, "a"), entry("a2", 100, "a")],
-    [entry("b1", 100, "b")],
-    1,
-    { a: null, b: null },
+    [entry("a1", 100, "a"), entry("a2", 100, "a"), entry("b1", 100, "b"), entry("c1", 100, "c")],
+    2,
+    emptyCursor,
   );
 
   assert.deepEqual(
     result.stories.map((item) => item.id),
-    ["a1"],
+    ["a1", "a2"],
   );
-  assert.deepEqual(result.nextCursor, { a: "a1", b: null });
+  assert.deepEqual(result.nextCursor, { a: "a2", b: null, c: null });
+});
 
-  const next = mergeFeedStreams(
-    [entry("a2", 100, "a")],
-    [entry("b1", 100, "b")],
-    10,
-    result.nextCursor ?? { a: null, b: null },
+test("dedupes duplicate story IDs across streams and advances the skipped stream cursor", () => {
+  const duplicateA = entry("shared-story", 200, "a");
+  const duplicateC = entry("shared-story", 200, "c");
+  const result = mergeFeedStreams(
+    [duplicateA, entry("a2", 100, "a"), entry("a3", 50, "a"), duplicateC, entry("c1", 150, "c")],
+    3,
+    emptyCursor,
   );
+
   assert.deepEqual(
-    next.stories.map((item) => item.id),
-    ["a2", "b1"],
+    result.stories.map((item) => item.id),
+    ["shared-story", "c1", "a2"],
   );
-  assert.equal(next.nextCursor, null);
+  assert.deepEqual(result.nextCursor, { a: "a2", b: null, c: "c1" });
 });
 
 test("preserves the cursor of a stream that contributed no rows to the page", () => {
-  const result = mergeFeedStreams([entry("a1", 300, "a"), entry("a2", 200, "a")], [], 1, {
+  const result = mergeFeedStreams([entry("a1", 300, "a"), entry("a2", 200, "a")], 1, {
     a: "old-a",
     b: "old-b",
+    c: "old-c",
   });
 
   assert.deepEqual(
     result.stories.map((item) => item.id),
     ["a1"],
   );
-  assert.deepEqual(result.nextCursor, { a: "a1", b: "old-b" });
+  assert.deepEqual(result.nextCursor, { a: "a1", b: "old-b", c: "old-c" });
 });
 
 test("returns no next cursor when everything fits on one page", () => {
-  const result = mergeFeedStreams([entry("a1", 200, "a")], [entry("b1", 100, "b")], 10, {
-    a: null,
-    b: null,
-  });
+  const result = mergeFeedStreams(
+    [entry("a1", 200, "a"), entry("b1", 100, "b"), entry("c1", 150, "c")],
+    10,
+    emptyCursor,
+  );
 
   assert.deepEqual(
     result.stories.map((item) => item.id),
-    ["a1", "b1"],
+    ["a1", "c1", "b1"],
   );
   assert.equal(result.nextCursor, null);
 });

@@ -21,6 +21,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   let topicIds: string[] = [];
   let subtopicIds: string[] = [];
   let localRegion: string | null = null;
+  let customInterestSlugs: string[] = [];
   let initialBookmarkedIds: string[] = [];
 
   if (user) {
@@ -34,6 +35,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     topicIds = preferences.topicIds;
     subtopicIds = preferences.subtopicIds;
     localRegion = preferences.localRegion;
+    customInterestSlugs = preferences.customInterestSlugs;
 
     const [bookmarkedIds, page] = await Promise.all([
       getBookmarkedStoryIdsForUser(user.$id),
@@ -44,6 +46,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
             topicIds,
             subtopicIds,
             localRegion,
+            customInterestSlugs,
             limit: FEED_PAGE_SIZE,
           }),
     ]);

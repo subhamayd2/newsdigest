@@ -10,6 +10,7 @@ export type FeedStory = {
   imageUrl: string | null;
   topicName: string;
   subtopicName: string;
+  interestName?: string | null;
   publishedAt: string;
 };
 

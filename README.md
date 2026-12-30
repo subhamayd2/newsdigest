@@ -2,11 +2,11 @@
 
 A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (onboarding: 1–5 of 15; Settings: any number), and saved to Appwrite.
 
-The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M6 and M8 are complete (M5 manual iOS/Android check still recommended); M7 (hardening/deploy) is next.**
+The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M6, M8, and M9 are complete (M5 manual iOS/Android check still recommended); M7 (hardening/deploy) is next.**
 
-**Current status (2026-12-29 17:23 UTC):** `ingest-feeds` and `process-stories` are deployed in Appwrite and enabled hourly. Data snapshot: **809 stories — 71 ready (20 fixture + 51 LLM-processed), 626 pending, 112 failed**; 110 of the failures are unresolved Google News links blocked by `robots.txt` (no LLM call was made). Counts move hourly; see [HANDOFF.md](./HANDOFF.md) for the full state.
+**Current status (2026-12-30):** `ingest-feeds` (M9 deployment `6b3487252bd8c7a589eb`) and `process-stories` are deployed in Appwrite and enabled hourly. See [HANDOFF.md](./HANDOFF.md) for the latest data snapshot and full state.
 
-## What is in place (M0–M6, M8)
+## What is in place (M0–M6, M8, M9)
 
 - Next.js 16 (App Router, TypeScript), Tailwind CSS v4, and shadcn/ui (Base UI, dark-first theme).
 - Editorial design system (warm ink and newsprint paper, a scarce ember accent, Fraunces display type, Geist UI type) applied across auth and the app shell.
@@ -31,7 +31,13 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Taxonomy TTL cache (5 min, in-flight dedupe) across requests; Top Stories page/API cached per instance for 60s with CDN-friendly `public, s-maxage=60, stale-while-revalidate=300`; personalized For You remains `private, no-store`.
   - Feed cursors are opaque encoded tokens; For You splits non-local subtopics from regional Local News, queries each stream through indexed lookups (`status_subtopic_region_published` added), and merges deterministically — replacing the previous up-to-10×100-row scan. Local-news stories default `region: india`, including worker fallback for local classifications.
   - Rate limiting: `/api/feed` 120 req/min/IP and `/api/appwrite` 30 req/min/IP, returning `429` + `Retry-After`; signed-in view-switch prefetch now happens only on hover/focus intent (no blind mount double fetch).
-- Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection) have unit coverage via `npm test`.
+- User-defined interests (M9):
+  - Onboarding and Settings share a custom-interest editor (free-form input, suggestions from active shared interests, removable chips, separate max 5); custom interests are stored separately in `preferences.customInterestSlugs` and **do not count toward onboarding's 1–5 curated-topic limit**.
+  - Shared canonical `interests` table (validated slugs/labels, blocklist/URL rejection, per-user creation rate limit, global active cap 50); public read, authenticated create via Server Action.
+  - `ingest-feeds` creates/reactivates one shared Google News source per followed active interest (`<label> when:2d`, `itemLimit=8`), tags stories with `interestSlug`, and deactivates unfollowed/disabled sources.
+  - For You merges curated, regional Local News, and custom-interest streams with global story-ID dedupe and `{a,b,c}` cursors; story cards show the custom-interest label as the chip; Top Stories hides disabled-interest stories.
+- Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection, custom-interest validation) have unit coverage via `npm test` (83 passing).
+- Interest validation/tests live in `src/lib/interests/`; ingestion custom-source tests are in `tests/unit/ingest-feeds.test.ts`.
 - Feed ingestion:
   - `npm run seed:sources` seeds 47 free sources: 15 Google News topic/query feeds, 2 Hacker News Algolia queries, and 30 RSS feeds spanning general news, India/local, business, personal finance, health, science, climate, sports, entertainment, education, lifestyle, and technology. Each is mapped to a valid default subtopic.
   - `functions/ingest-feeds` implements RSS/Atom, Google News, and Hacker News Algolia adapters with normalization, URL canonicalization + SHA-256 dedupe, image/excerpt extraction, per-source failure isolation, and rate-limit cooldown.
@@ -63,7 +69,7 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Client feed at `src/components/feed/` — scroll-snap full-screen cards with background image (gradient fallback), topic/source/relative-time, Fraunces headline, TLDR, key-point list, external link, AI-summary disclosure, story-rail position indicator; infinite scroll via `IntersectionObserver` with dedupe by story ID, loading/error/end/empty states.
   - Signed-in header with For you / Top switch backed by the URL (`/?view=top`), Settings and Saved shortcuts, account menu; signed-out visitors get Top Stories plus sign-in/sign-up actions. Desktop centered 480px column with ↑/↓ and j/k keyboard navigation, reduced-motion support, 360×640 card fit.
 
-Not built yet (see the plan): production hardening (M7, next) and M9 user-defined interests (designed — free-form custom interests outside onboarding's 1–5 curated limit).
+Not built yet (see the plan): production hardening (M7, next).
 
 Auth and preferences notes: password-reset and other Appwrite emails require an email/SMTP provider configured in the Appwrite project. The server API key needs database read scopes plus `users.read`, `users.write`, and `sessions.write` for SSR auth; preference writes use the reader's session and the `preferences` owner row permissions, not a server write key. Session-reading routes export `instant = false` because Next.js Cache Components is enabled and auth is request-time.
 

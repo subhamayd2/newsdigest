@@ -70,7 +70,7 @@ export default async function StoryPage({ params }: StoryPageProps) {
     notFound();
   }
 
-  const chip = story.subtopicName || story.topicName;
+  const chip = story.interestName || story.subtopicName || story.topicName;
 
   return (
     <main className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">

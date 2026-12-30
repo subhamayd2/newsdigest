@@ -46,6 +46,7 @@ export async function GET(request: Request) {
     let topicIds: string[] = [];
     let subtopicIds: string[] = [];
     let localRegion: string | null = null;
+    let customInterestSlugs: string[] = [];
 
     if (user) {
       const preferences = await getPreferencesForUser(user.$id);
@@ -56,6 +57,7 @@ export async function GET(request: Request) {
         topicIds = preferences?.topicIds ?? [];
         subtopicIds = preferences?.subtopicIds ?? [];
         localRegion = preferences?.localRegion ?? null;
+        customInterestSlugs = preferences?.customInterestSlugs ?? [];
       } else if (parsed.query.view === "for-you") {
         return NextResponse.json({ error: "onboarding_required" }, { status: 403 });
       }
@@ -72,6 +74,7 @@ export async function GET(request: Request) {
             topicIds,
             subtopicIds,
             localRegion,
+            customInterestSlugs,
             cursor: parsed.query.cursor,
             limit: parsed.query.limit,
           });

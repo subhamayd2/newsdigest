@@ -8,6 +8,7 @@ import { SignOutButton } from "@/components/layout/sign-out-button";
 import { LocalRegionSetting } from "@/components/settings/local-region-setting";
 import { TopicPicker } from "@/components/topics/topic-picker";
 import { buttonVariants } from "@/components/ui/button";
+import { getActiveInterests } from "@/lib/interests/queries";
 import { requireOnboardedUser } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
 import { cn } from "@/lib/utils";
@@ -20,9 +21,10 @@ export const instant = false;
 
 export default async function SettingsPage() {
   await connection();
-  const [{ user, preferences }, topics] = await Promise.all([
+  const [{ user, preferences }, topics, availableInterests] = await Promise.all([
     requireOnboardedUser("/settings"),
     getTaxonomy(),
+    getActiveInterests(),
   ]);
 
   return (
@@ -61,6 +63,8 @@ export default async function SettingsPage() {
             initialTopicIds={preferences.topicIds}
             initialSubtopicIds={preferences.subtopicIds}
             submitLabel="Save changes"
+            availableInterests={availableInterests}
+            initialCustomInterestSlugs={preferences.customInterestSlugs}
           />
         </div>
 

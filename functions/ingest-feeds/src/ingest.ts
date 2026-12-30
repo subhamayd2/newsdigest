@@ -21,6 +21,7 @@ export type IngestConfig = {
   sourcesTableId: string;
   storiesTableId: string;
   preferencesTableId: string;
+  interestsTableId: string;
   itemLimit: number;
   maxAgeHours: number;
   feedTimeoutMs: number;
@@ -102,6 +103,7 @@ export function resolveIngestConfig(
     sourcesTableId: env.APPWRITE_SOURCES_COLLECTION_ID?.trim() || "sources",
     storiesTableId: env.APPWRITE_STORIES_COLLECTION_ID?.trim() || "stories",
     preferencesTableId: env.APPWRITE_PREFERENCES_COLLECTION_ID?.trim() || "preferences",
+    interestsTableId: env.APPWRITE_INTERESTS_COLLECTION_ID?.trim() || "interests",
     itemLimit: positiveInt(env.FEED_ITEM_LIMIT, 8, 1, 50),
     maxAgeHours: positiveInt(env.MAX_AGE_HOURS, 48, 1, 720),
     feedTimeoutMs: positiveInt(env.FETCH_TIMEOUT_MS, 15_000, 1_000, 120_000),
@@ -160,6 +162,8 @@ function buildStoryData(
   nowIso: string,
 ) {
   const sourceRegion = typeof source.region === "string" ? source.region.trim() : "";
+  const sourceInterestSlug =
+    typeof source.interestSlug === "string" ? source.interestSlug.trim() : "";
 
   return {
     url: candidate.url,
@@ -167,6 +171,7 @@ function buildStoryData(
     sourceId: source.$id,
     sourceName: candidate.sourceName,
     ...(sourceRegion ? { region: sourceRegion.slice(0, 40) } : {}),
+    ...(sourceInterestSlug ? { interestSlug: sourceInterestSlug.slice(0, 60) } : {}),
     title: candidate.title,
     ...(candidate.rawExcerpt ? { rawExcerpt: candidate.rawExcerpt } : {}),
     ...(candidate.imageUrl ? { imageUrl: candidate.imageUrl } : {}),
@@ -298,11 +303,17 @@ function localSourceRowId(region: string, suffix: string): string {
   return `google-local-${shortened}-${hash}${suffix}`;
 }
 
-async function loadReaderLocalRegions(
+type ReaderPreferences = {
+  localRegions: Map<string, string>;
+  followedInterestSlugs: Set<string>;
+};
+
+async function loadReaderPreferences(
   tables: IngestTables,
   config: IngestConfig,
-): Promise<Map<string, string>> {
-  const regions = new Map<string, string>();
+): Promise<ReaderPreferences> {
+  const localRegions = new Map<string, string>();
+  const followedInterestSlugs = new Set<string>();
   const pageSize = 100;
 
   for (let offset = 0; offset < 1000; offset += pageSize) {
@@ -315,16 +326,26 @@ async function loadReaderLocalRegions(
     for (const row of result.rows as unknown as {
       localRegion?: unknown;
       localRegionLabel?: unknown;
+      customInterestSlugs?: unknown;
     }[]) {
       const region = typeof row.localRegion === "string" ? row.localRegion.trim() : "";
 
-      if (!region || region === DEFAULT_LOCAL_REGION || !LOCAL_REGION_SLUG_PATTERN.test(region)) {
-        continue;
+      if (region && region !== DEFAULT_LOCAL_REGION && LOCAL_REGION_SLUG_PATTERN.test(region)) {
+        const rawLabel =
+          typeof row.localRegionLabel === "string" ? row.localRegionLabel.trim() : "";
+        localRegions.set(
+          region,
+          rawLabel ? rawLabel.slice(0, 120) : localRegionDisplayLabel(region),
+        );
       }
 
-      const rawLabel = typeof row.localRegionLabel === "string" ? row.localRegionLabel.trim() : "";
-
-      regions.set(region, rawLabel ? rawLabel.slice(0, 120) : localRegionDisplayLabel(region));
+      if (Array.isArray(row.customInterestSlugs)) {
+        for (const slug of row.customInterestSlugs) {
+          if (typeof slug === "string" && INTEREST_SLUG_PATTERN.test(slug.trim())) {
+            followedInterestSlugs.add(slug.trim());
+          }
+        }
+      }
     }
 
     if (result.rows.length < pageSize) {
@@ -332,7 +353,7 @@ async function loadReaderLocalRegions(
     }
   }
 
-  return regions;
+  return { localRegions, followedInterestSlugs };
 }
 
 /**
@@ -343,23 +364,10 @@ async function ensureReaderLocalSources(
   tables: IngestTables,
   config: IngestConfig,
   sources: SourceRow[],
+  wanted: Map<string, string>,
   log: (line: string) => void,
   error: (line: string) => void,
 ): Promise<void> {
-  let wanted: Map<string, string>;
-
-  try {
-    wanted = await loadReaderLocalRegions(tables, config);
-  } catch (preferencesError) {
-    error(
-      JSON.stringify({
-        event: "local_regions_read_error",
-        error: safeErrorMessage(preferencesError),
-      }),
-    );
-    return;
-  }
-
   if (wanted.size === 0) {
     return;
   }
@@ -451,6 +459,239 @@ async function ensureReaderLocalSources(
   }
 }
 
+const INTEREST_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,59}$/;
+
+type InterestRow = {
+  $id: string;
+  slug?: unknown;
+  label?: unknown;
+  query?: unknown;
+  sourceId?: unknown;
+  status?: unknown;
+};
+
+function interestSourceRowId(slug: string): string {
+  if (slug.length <= 27) {
+    return `interest-${slug}`;
+  }
+
+  const hash = createHash("sha256").update(slug).digest("hex").slice(0, 6);
+  return `interest-${slug.slice(0, 20)}-${hash}`;
+}
+
+async function ensureReaderInterestSources(
+  tables: IngestTables,
+  config: IngestConfig,
+  sources: SourceRow[],
+  followedInterestSlugs: Set<string>,
+  log: (line: string) => void,
+  error: (line: string) => void,
+): Promise<void> {
+  const interestRows: InterestRow[] = [];
+
+  try {
+    const pageSize = 500;
+
+    for (let offset = 0; offset < 2000; offset += pageSize) {
+      const result = await tables.listRows({
+        databaseId: config.databaseId,
+        tableId: config.interestsTableId,
+        queries: [Query.limit(pageSize), Query.offset(offset)],
+      });
+      interestRows.push(...(result.rows as unknown as InterestRow[]));
+
+      if (result.rows.length < pageSize) {
+        break;
+      }
+    }
+  } catch (interestsError) {
+    error(
+      JSON.stringify({
+        event: "interests_read_error",
+        error: safeErrorMessage(interestsError),
+      }),
+    );
+    return;
+  }
+
+  const activeInterestSlugs = new Set<string>();
+  const existingSourceIds = new Set(sources.map((source) => source.$id));
+
+  for (const row of interestRows) {
+    const slug = typeof row.slug === "string" ? row.slug.trim() : "";
+    const label = typeof row.label === "string" ? row.label.trim() : "";
+
+    if (
+      row.status !== "active" ||
+      !INTEREST_SLUG_PATTERN.test(slug) ||
+      !followedInterestSlugs.has(slug) ||
+      !label
+    ) {
+      continue;
+    }
+
+    activeInterestSlugs.add(slug);
+
+    if (typeof row.sourceId === "string" && sources.some((source) => source.$id === row.sourceId)) {
+      continue;
+    }
+
+    const rowId =
+      typeof row.sourceId === "string" && row.sourceId.trim() !== ""
+        ? row.sourceId.trim().slice(0, 36)
+        : interestSourceRowId(slug);
+
+    if (!existingSourceIds.has(rowId)) {
+      const name = `Interest · ${label}`.slice(0, 120);
+      const query =
+        typeof row.query === "string" && row.query.trim() !== ""
+          ? row.query.trim()
+          : `${label} when:2d`;
+      const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+      const sourceData = {
+        name,
+        feedUrl,
+        kind: "google_news",
+        siteUrl: "https://news.google.com/",
+        defaultSubtopicId: "world-geopolitics",
+        interestSlug: slug,
+        itemLimit: 8,
+        active: true,
+      };
+
+      try {
+        await tables.createRow({
+          databaseId: config.databaseId,
+          tableId: config.sourcesTableId,
+          rowId,
+          data: sourceData,
+        });
+      } catch (createError) {
+        if (!isAlreadyExistsError(createError)) {
+          error(
+            JSON.stringify({
+              event: "interest_source_create_error",
+              slug,
+              sourceId: rowId,
+              error: safeErrorMessage(createError),
+            }),
+          );
+          continue;
+        }
+
+        try {
+          await tables.updateRow({
+            databaseId: config.databaseId,
+            tableId: config.sourcesTableId,
+            rowId,
+            data: sourceData,
+          });
+        } catch (updateError) {
+          error(
+            JSON.stringify({
+              event: "interest_source_update_error",
+              slug,
+              sourceId: rowId,
+              error: safeErrorMessage(updateError),
+            }),
+          );
+          continue;
+        }
+      }
+
+      sources.push({
+        $id: rowId,
+        name,
+        feedUrl,
+        kind: "google_news",
+        siteUrl: "https://news.google.com/",
+        defaultSubtopicId: "world-geopolitics",
+        interestSlug: slug,
+        itemLimit: 8,
+        active: true,
+      });
+      existingSourceIds.add(rowId);
+      log(JSON.stringify({ event: "interest_source_created", slug, sourceId: rowId }));
+    }
+
+    if (row.sourceId !== rowId) {
+      try {
+        await tables.updateRow({
+          databaseId: config.databaseId,
+          tableId: config.interestsTableId,
+          rowId: row.$id,
+          data: { sourceId: rowId, updatedAt: new Date().toISOString() },
+        });
+      } catch (updateError) {
+        error(
+          JSON.stringify({
+            event: "interest_source_link_error",
+            slug,
+            error: safeErrorMessage(updateError),
+          }),
+        );
+      }
+    }
+  }
+
+  const deactivatedIds = new Set<string>();
+
+  for (const source of sources) {
+    const slug = typeof source.interestSlug === "string" ? source.interestSlug.trim() : "";
+
+    if (!slug || activeInterestSlugs.has(slug)) {
+      continue;
+    }
+
+    deactivatedIds.add(source.$id);
+
+    try {
+      await tables.updateRow({
+        databaseId: config.databaseId,
+        tableId: config.sourcesTableId,
+        rowId: source.$id,
+        data: { active: false },
+      });
+      log(JSON.stringify({ event: "interest_source_deactivated", slug, sourceId: source.$id }));
+    } catch (deactivateError) {
+      error(
+        JSON.stringify({
+          event: "interest_source_deactivate_error",
+          slug,
+          sourceId: source.$id,
+          error: safeErrorMessage(deactivateError),
+        }),
+      );
+    }
+  }
+
+  if (deactivatedIds.size > 0) {
+    const remaining = sources.filter((source) => !deactivatedIds.has(source.$id));
+    sources.length = 0;
+    sources.push(...remaining);
+  }
+}
+
+async function loadActiveSources(tables: IngestTables, config: IngestConfig): Promise<SourceRow[]> {
+  const sources: SourceRow[] = [];
+  const pageSize = 100;
+
+  for (let offset = 0; offset < 1000; offset += pageSize) {
+    const result = await tables.listRows({
+      databaseId: config.databaseId,
+      tableId: config.sourcesTableId,
+      queries: [Query.equal("active", true), Query.limit(pageSize), Query.offset(offset)],
+    });
+    sources.push(...(result.rows as unknown as SourceRow[]));
+
+    if (result.rows.length < pageSize) {
+      break;
+    }
+  }
+
+  return sources;
+}
+
 export async function runIngestion(options: RunIngestionOptions): Promise<IngestRunSummary> {
   const { tables, config } = options;
   const now = options.now ?? new Date();
@@ -459,15 +700,39 @@ export async function runIngestion(options: RunIngestionOptions): Promise<Ingest
   const log = options.log ?? (() => {});
   const error = options.error ?? (() => {});
 
-  const sourceRows = await tables.listRows({
-    databaseId: config.databaseId,
-    tableId: config.sourcesTableId,
-    queries: [Query.equal("active", true), Query.limit(100)],
-  });
+  let sources = await loadActiveSources(tables, config);
+  let readerPreferences: ReaderPreferences = {
+    localRegions: new Map(),
+    followedInterestSlugs: new Set(),
+  };
 
-  let sources = sourceRows.rows as unknown as SourceRow[];
+  try {
+    readerPreferences = await loadReaderPreferences(tables, config);
+  } catch (preferencesError) {
+    error(
+      JSON.stringify({
+        event: "reader_preferences_read_error",
+        error: safeErrorMessage(preferencesError),
+      }),
+    );
+  }
 
-  await ensureReaderLocalSources(tables, config, sources, log, error);
+  await ensureReaderLocalSources(
+    tables,
+    config,
+    sources,
+    readerPreferences.localRegions,
+    log,
+    error,
+  );
+  await ensureReaderInterestSources(
+    tables,
+    config,
+    sources,
+    readerPreferences.followedInterestSlugs,
+    log,
+    error,
+  );
 
   if (options.sourceId) {
     sources = sources.filter((source) => source.$id === options.sourceId);

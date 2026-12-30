@@ -3,7 +3,7 @@
 **As of:** 2026-12-30
 **Repository:** [github.com/subhamayd2/newsdigest](https://github.com/subhamayd2/newsdigest) — `master` is the local and default branch
 **Appwrite project:** `6b3368560037c4ad31a5` at `https://sgp.cloud.appwrite.io/v1`, database `news_digest`
-**Current state:** M0–M6 and M8 are complete; both backend Functions are deployed; M7 (hardening and deploy) is next
+**Current state:** M0–M6, M8, and M9 are complete; both backend Functions are deployed; M7 (hardening and deploy) is next
 **Models:** classification `typesafe/jev-1.16` (OpenRouter Decisions API); summaries `google/gemini-2.5-flash-lite` (OpenRouter Chat Completions)
 
 ## 1. What we have done so far
@@ -87,8 +87,8 @@
 
 - **Sources:** 62 active (55 seeded + 7 on-demand city sources created from reader preferences: Kolkata civic/police/city and Jaipur main/civic/police/city).
 - **Stories:** 564 ready, 664 pending, 0 processing, 456 failed (counts move hourly).
-- **Functions:** `ingest-feeds` deployment `6b34103eab12494db910`, `process-stories` deployment `6b347d47f31d40f6cc6d`; hourly schedules, `PROCESS_BATCH_SIZE=80`.
-- **Quality:** 76 passing tests; lint, typecheck, and production build green.
+- **Functions:** `ingest-feeds` deployment `6b3487252bd8c7a589eb` (M9 custom-interest sources), `process-stories` deployment `6b347d47f31d40f6cc6d`; hourly schedules, `PROCESS_BATCH_SIZE=80`.
+- **Quality:** 83 passing tests; lint, typecheck, and production build green.
 
 ### M5 — Reels feed (2026-12-30)
 
@@ -167,6 +167,15 @@
 - **Known limitations:** in-memory caches and rate-limit buckets are per process (no Redis available; Appwrite Sites may run multiple instances); For You p95 is still ~2.8s at 50 concurrent due to Appwrite session validation; verify whether Appwrite Sites appends/normalizes `X-Forwarded-For` and set `CLIENT_IP_HEADER` if needed.
 - Tests: **76 passing** (cache, cursor, merge, rate-limit, worker-region tests); lint/typecheck/build green.
 
+### M9 — User-defined interests (2026-12-30)
+
+- **Schema:** applied live via `npm run appwrite:setup`: new `interests` table (`slug`, `label`, `query`, `sourceId`, `status`, `createdBy`, `createdAt`, `updatedAt`; unique `slug`, key `status`+`createdAt`; public read + authenticated create, row security with row read-any); `sources.interestSlug`; `stories.interestSlug` + index `status_source_published`; `preferences.customInterestSlugs` string[].
+- **Server logic:** `src/lib/interests/validation.ts` (slug canonicalization, allowed charset, URL/blocklist/length rejection, max 5 per reader, global active cap 50), `queries.ts` (60s active cache + slug lookup), `actions.ts` (`createOrGetInterest` via session client, unique-slug race fallback, per-user rate limit, cache clear/revalidate). `savePreferences` accepts and validates `customInterestSlugs` separately from curated topics; onboarding still requires 1–5 curated topics and custom interests do not count toward that limit. Cross-process cache miss falls back to a direct lookup before rejecting a newly created interest.
+- **Ingestion:** `ingest-feeds` reads preferences (paginated) and active `interests`, creates/reactivates one shared Google News source per followed active interest (`interest-<slug>`, query `<label> when:2d`, `itemLimit=8`, neutral fallback `world-geopolitics`), links `interests.sourceId`, copies `interestSlug` onto stories, deactivates sources for unfollowed/disabled interests, and paginates active sources. Deployed as `6b3487252bd8c7a589eb`.
+- **Feed/DTO/UI:** For You merges a third custom-interest stream queried by followed interest source IDs (`status_source_published`), opaque cursor extended to `{a,b,c}`, `mergeFeedStreams` dedupes story IDs globally and advances skipped cursors; Top skips disabled-interest stories; `FeedStory.interestName` renders as the card chip (card, saved list, story page). Onboarding/Settings add `CustomInterestsEditor` with suggestions, chips, separate max-5 counter, and explicit copy that custom interests are extra and do not count toward the 1–5 desks.
+- **Verified live (temporary user/rows, cleaned up):** session user created an `interests` row and preference; deployed `ingest-feeds` created `interest-formula-1`, linked the interest, and inserted 8 stories with `interestSlug: formula-1`; a temporary ready story appeared in For You pagination (72 unique, sorted, no duplicates across 4 pages) with `interestName: Formula 1`. All temporary stories, sources, interests, preferences, and account were deleted afterwards; `test@gmail.com` and its preferences were untouched.
+- **Tests:** 83 passing (interest label/slug validation, 3-stream cursor/merge/dedupe, ingestion custom-source creation/deactivation/story tagging); lint, typecheck, function typecheck, and production build green.
+
 ### Next milestone: M7 — Hardening and deploy
 
 - Responsive/accessibility/performance QA; error boundaries; metadata/robots; production Appwrite project + Functions + secrets; production domain/hostname; **deploy Next.js to Appwrite Sites**; set `CLIENT_IP_HEADER` if Appwrite Sites requires a specific trusted IP header; smoke tests; runbook; configure SMTP for password reset.
@@ -184,12 +193,11 @@
 
 ### Later milestones
 
-- **M9 — User-defined interests (designed; pending):** free-form custom interests outside the curated 15 topics / 61 subtopics and **not counted toward onboarding's 1–5 curated limit** (separate max 5/user). Shared canonical `interests` catalog, `preferences.customInterestSlugs`, on-demand Google News sources per active interest (global cap 50, itemLimit 8), `stories.interestSlug`, 3-stream For You feed merge with global story-ID dedupe and cursor advancement, moderation/validation/rate limits, custom-interest DTO chip/editor. Full design, data model, risks, and acceptance criteria are in `PLAN.md` (Revision 11, M9 section).
 - **CI/deployment automation:** repo now lives on GitHub, but there is no CI workflow. Appwrite Function deployment is currently manual (MCP/Console, inline base64) and would benefit from a documented repeatable script or Appwrite CLI flow.
 
 ### Quick reference
 
-- Commands: `npm test` (76 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
+- Commands: `npm test` (83 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
 - Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
 - Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
 - Optional runtime setting: `CLIENT_IP_HEADER` (defaults to rightmost `X-Forwarded-For`; set `x-real-ip` or `cf-connecting-ip` if Appwrite Sites provides a single trusted header). Deployment target for M7 is Appwrite Sites.

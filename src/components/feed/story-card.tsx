@@ -137,7 +137,7 @@ export function StoryCard({
   onToggleBookmark: () => void;
   onShare: () => void;
 }) {
-  const chip = story.subtopicName || story.topicName;
+  const chip = story.interestName || story.subtopicName || story.topicName;
 
   return (
     <article

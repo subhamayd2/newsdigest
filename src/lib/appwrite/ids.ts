@@ -3,6 +3,7 @@ export const DEFAULT_DATABASE_ID = "news_digest";
 export const DEFAULT_COLLECTION_IDS = {
   topics: "topics",
   subtopics: "subtopics",
+  interests: "interests",
   sources: "sources",
   stories: "stories",
   preferences: "preferences",
@@ -19,6 +20,7 @@ export type AppwriteIds = {
 const COLLECTION_ENV_KEYS: Record<CollectionKey, string> = {
   topics: "APPWRITE_TOPICS_COLLECTION_ID",
   subtopics: "APPWRITE_SUBTOPICS_COLLECTION_ID",
+  interests: "APPWRITE_INTERESTS_COLLECTION_ID",
   sources: "APPWRITE_SOURCES_COLLECTION_ID",
   stories: "APPWRITE_STORIES_COLLECTION_ID",
   preferences: "APPWRITE_PREFERENCES_COLLECTION_ID",
