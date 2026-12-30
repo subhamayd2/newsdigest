@@ -379,6 +379,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
     stage = "extract";
     const extracted = await args.extractor.extract({
       url: story.url,
+      title: story.title,
       rawExcerpt: story.rawExcerpt,
       imageUrl: story.imageUrl,
     });

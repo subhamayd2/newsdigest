@@ -691,6 +691,48 @@ test("maps OpenRouter responses and failures to typed errors", async () => {
   );
 });
 
+test("summarizes YouTube entries from title and description without fetching the page", async () => {
+  let fetchCalls = 0;
+  const fetchImpl = (async () => {
+    fetchCalls += 1;
+    throw new Error("YouTube pages should not be fetched");
+  }) as unknown as typeof fetch;
+  const extractor = new ArticleExtractor({
+    fetchImpl,
+    timeoutMs: 1_000,
+    userAgent: "NewsDigestBot/0.1",
+  });
+
+  const extracted = await extractor.extract({
+    url: "https://www.youtube.com/watch?v=abc123",
+    title: "Example video title",
+    rawExcerpt: "Line one of the video description with enough detail for a digest.",
+    imageUrl: "https://i4.ytimg.com/vi/abc123/hqdefault.jpg",
+  });
+
+  assert.equal(fetchCalls, 0);
+  assert.equal(extracted.source, "excerpt");
+  assert.match(extracted.text, /Example video title/);
+  assert.match(extracted.text, /video description/);
+  assert.equal(extracted.imageUrl, "https://i4.ytimg.com/vi/abc123/hqdefault.jpg");
+
+  await assert.rejects(
+    () =>
+      extractor.extract({
+        url: "https://youtu.be/short",
+        title: "Too short",
+        rawExcerpt: "",
+        imageUrl: null,
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof StoryError);
+      assert.equal(error.code, "insufficient_content");
+      assert.equal(error.permanent, true);
+      return true;
+    },
+  );
+});
+
 test("extracts readable HTML, falls back to long excerpts, and rejects thin content", async () => {
   const html = `<html><head>
     <meta property="og:image" content="https://example.com/image.jpg">

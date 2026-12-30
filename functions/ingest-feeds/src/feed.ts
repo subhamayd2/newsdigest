@@ -237,10 +237,13 @@ function pickThumbnail(value: unknown): string | undefined {
 }
 
 function parseItem(item: UnknownRecord, format: "rss" | "atom" | "rdf"): ParsedFeedItem {
-  const summaryHtml = textOf(format === "atom" ? item.summary : item.description);
+  const groups = asArray(item["media:group"]).filter(isRecord);
+  const mediaTitle = textOf(groups.flatMap((group) => asArray(group["media:title"])));
+  const mediaDescription = textOf(groups.flatMap((group) => asArray(group["media:description"])));
+  const summaryHtml =
+    textOf(format === "atom" ? item.summary : item.description) || mediaDescription;
   const contentHtml = textOf(format === "atom" ? item.content : item["content:encoded"]);
   const published = textOf(item.pubDate ?? item.published ?? item.updated ?? item["dc:date"]);
-  const groups = asArray(item["media:group"]).filter(isRecord);
   const mediaContent =
     item["media:content"] ?? groups.flatMap((group) => asArray(group["media:content"]));
   const mediaThumbnail =
@@ -269,7 +272,7 @@ function parseItem(item: UnknownRecord, format: "rss" | "atom" | "rdf"): ParsedF
     extractFirstImageUrl(summaryHtml);
 
   return {
-    title: textOf(item.title),
+    title: textOf(item.title) || mediaTitle,
     link,
     summaryHtml,
     contentHtml,

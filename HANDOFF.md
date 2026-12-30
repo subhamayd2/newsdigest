@@ -87,8 +87,8 @@
 
 - **Sources:** 62 active (55 seeded + 7 on-demand city sources created from reader preferences: Kolkata civic/police/city and Jaipur main/civic/police/city).
 - **Stories:** 564 ready, 664 pending, 0 processing, 456 failed (counts move hourly).
-- **Functions:** `ingest-feeds` deployment `6b3487252bd8c7a589eb` (M9 custom-interest sources), `process-stories` deployment `6b347d47f31d40f6cc6d`; hourly schedules, `PROCESS_BATCH_SIZE=80`.
-- **Quality:** 83 passing tests; lint, typecheck, and production build green.
+- **Functions:** `ingest-feeds` deployment `6b34dbb1e6c5127d35d4` (YouTube Atom description parsing + M9 custom interests), `process-stories` deployment `6b34dbe5cd9045ffadd4` (YouTube title+description extraction); hourly schedules, `PROCESS_BATCH_SIZE=80`.
+- **Quality:** 85 passing tests; lint, typecheck, and production build green.
 
 ### M5 — Reels feed (2026-12-30)
 
@@ -167,6 +167,14 @@
 - **Known limitations:** in-memory caches and rate-limit buckets are per process (no Redis available; Appwrite Sites may run multiple instances); For You p95 is still ~2.8s at 50 concurrent due to Appwrite session validation; verify whether Appwrite Sites appends/normalizes `X-Forwarded-For` and set `CLIENT_IP_HEADER` if needed.
 - Tests: **76 passing** (cache, cursor, merge, rate-limit, worker-region tests); lint/typecheck/build green.
 
+### YouTube RSS support (2026-12-30)
+
+- YouTube channel Atom feeds (`https://www.youtube.com/feeds/videos.xml?channel_id=...`) can be added as normal `kind: "rss"` sources; no schema change needed.
+- `parseFeed` now reads `media:group/media:title` and `media:description` from Atom entries (falling back to item title/description), keeping description as `rawExcerpt` and thumbnail as `imageUrl`.
+- `process-stories` detects YouTube watch/short URLs and builds content from title + description without fetching the video page or robots.txt; thin entries (<40 chars) fail as `insufficient_content`. No transcript extraction yet.
+- Tests: YouTube Atom fixture parsing in `tests/unit/ingest-feeds.test.ts` and YouTube extraction in `tests/unit/process-stories.test.ts`; suite is **85 passing**.
+- **Deployed:** `ingest-feeds` `6b34dbb1e6c5127d35d4`, `process-stories` `6b34dbe5cd9045ffadd4`.
+
 ### Appwrite Sites deployment (2026-12-30)
 
 - Created Appwrite Site `newsdigest` (`News Digest`) with framework `nextjs`, adapter `ssr`, build runtime `node-22`, install `npm install`, build `npm run build`, output `.next`, timeout 30s, Web Analytics **off**.
@@ -207,7 +215,7 @@
 
 ### Quick reference
 
-- Commands: `npm test` (83 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
+- Commands: `npm test` (85 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
 - Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
 - Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
 - Runtime setting on Appwrite Sites: `CLIENT_IP_HEADER=x-appwrite-client-ip` (set on the Site). Locally defaults to rightmost `X-Forwarded-For`.

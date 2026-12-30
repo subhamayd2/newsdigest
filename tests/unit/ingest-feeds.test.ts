@@ -198,6 +198,30 @@ test("parses Atom entries, alternate links, content HTML, and fallback dates", (
   assert.equal(result.candidates[1].publishedAt, "2026-01-15T08:00:00.000Z");
 });
 
+test("parses YouTube Atom feeds with media descriptions and thumbnails", () => {
+  const youtubeSource: SourceRow = {
+    ...rssSource,
+    $id: "fixture-youtube",
+    name: "YouTube · Example News Channel",
+    feedUrl: "https://www.youtube.com/feeds/videos.xml?channel_id=UCfixture",
+    kind: "rss",
+    siteUrl: "https://www.youtube.com/",
+  };
+  const feed = parseFeed(readFixture("youtube.xml"));
+  const result = extractRssCandidates(youtubeSource, feed, baseOptions);
+
+  assert.equal(feed.title, "Example News Channel");
+  assert.equal(result.candidates.length, 1);
+  assert.equal(result.candidates[0].url, "https://www.youtube.com/watch?v=abc123");
+  assert.equal(result.candidates[0].title, "Example video title");
+  assert.equal(
+    result.candidates[0].rawExcerpt,
+    "Line one of the video description. Line two with more detail about what happened.",
+  );
+  assert.equal(result.candidates[0].imageUrl, "https://i4.ytimg.com/vi/abc123/hqdefault.jpg");
+  assert.equal(result.candidates[0].sourceName, "YouTube · Example News Channel");
+});
+
 test("resolves Google News links and skips unresolved ones", async () => {
   const feed = parseFeed(readFixture("google-news.xml"));
   const calls: string[] = [];

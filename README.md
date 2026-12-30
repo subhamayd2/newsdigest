@@ -36,11 +36,11 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Shared canonical `interests` table (validated slugs/labels, blocklist/URL rejection, per-user creation rate limit, global active cap 50); public read, authenticated create via Server Action.
   - `ingest-feeds` creates/reactivates one shared Google News source per followed active interest (`<label> when:2d`, `itemLimit=8`), tags stories with `interestSlug`, and deactivates unfollowed/disabled sources.
   - For You merges curated, regional Local News, and custom-interest streams with global story-ID dedupe and `{a,b,c}` cursors; story cards show the custom-interest label as the chip; Top Stories hides disabled-interest stories.
-- Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection, custom-interest validation) have unit coverage via `npm test` (83 passing).
+- Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection, custom-interest validation) have unit coverage via `npm test` (85 passing).
 - Interest validation/tests live in `src/lib/interests/`; ingestion custom-source tests are in `tests/unit/ingest-feeds.test.ts`.
 - Feed ingestion:
   - `npm run seed:sources` seeds 47 free sources: 15 Google News topic/query feeds, 2 Hacker News Algolia queries, and 30 RSS feeds spanning general news, India/local, business, personal finance, health, science, climate, sports, entertainment, education, lifestyle, and technology. Each is mapped to a valid default subtopic.
-  - `functions/ingest-feeds` implements RSS/Atom, Google News, and Hacker News Algolia adapters with normalization, URL canonicalization + SHA-256 dedupe, image/excerpt extraction, per-source failure isolation, and rate-limit cooldown.
+  - `functions/ingest-feeds` implements RSS/Atom, Google News, and Hacker News Algolia adapters with normalization, URL canonicalization + SHA-256 dedupe, image/excerpt extraction, per-source failure isolation, and rate-limit cooldown. YouTube channel Atom feeds work as `kind: "rss"` sources; `media:description` is kept as the excerpt, and `process-stories` summarizes YouTube entries from title + description without fetching the video page (no transcript support yet).
   - Sources can override the 48-hour freshness window with `maxAgeHours` (for example the React HN query and the HackerRank blog, which publish less often).
   - The `ingest-feeds` Appwrite Function runs hourly with only `rows.read` and `rows.write` scopes and inserts pending story candidates without calling an LLM.
   - `npm run ingest:feeds` runs the same ingestion core locally with the setup key for debugging.
@@ -53,7 +53,7 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Queue handling includes per-story claims, a 10-minute stale-lock reclaim, attempts with 1/5/15/60-minute backoff, a max-attempt cap, a 150-second run budget (staying under the 300-second Function timeout), and structured per-story/run logs. OpenRouter config/account errors stop the run and release the current story without consuming an attempt.
   - The summary model is `google/gemini-2.5-flash-lite`; the classification model is `typesafe/jev-1.16`. The M4 evaluation, Jev validation, and costs are recorded below.
   - `npm run reprocess:stories -- --ids=<id>,<id> [--dry-run]` resets selected stories (including ready/failed) back to `pending`, clearing generated fields. `--source-id=<id>` resets up to `--limit` ready stories from one source.
-  - Process-stories unit coverage lives in `tests/unit/process-stories.test.ts` (schema validation, prompt delimiters, summary repair, Jev decisions/fallback, OpenRouter error mapping, extraction, queue claiming, retries, config errors, stale locks, and the run budget).
+  - Process-stories unit coverage lives in `tests/unit/process-stories.test.ts` (schema validation, prompt delimiters, summary repair, Jev decisions/fallback, OpenRouter error mapping, extraction including YouTube title+description, queue claiming, retries, config errors, stale locks, and the run budget).
 - Lazy environment validation with clear missing/invalid messages:
   - `src/lib/env-schema.ts` — Zod schemas
   - `src/lib/env.ts` — server-only, lazily validated env

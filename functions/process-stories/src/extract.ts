@@ -7,6 +7,7 @@ import robotsParser from "robots-parser";
 import { StoryError } from "./errors.js";
 
 export const MIN_CONTENT_CHARS = 300;
+export const MIN_YOUTUBE_CONTENT_CHARS = 40;
 
 const FALLBACK_BROWSER_USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -19,6 +20,7 @@ type RobotsRule = ReturnType<typeof robotsParser>;
 
 export type ExtractableStory = {
   url: string;
+  title?: string | null;
   rawExcerpt?: string | null;
   imageUrl?: string | null;
 };
@@ -106,6 +108,15 @@ function isTimeout(error: unknown): boolean {
   return error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
 }
 
+function isYouTubeUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.replace(/^www\./i, "").toLowerCase();
+    return host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be";
+  } catch {
+    return false;
+  }
+}
+
 export class ArticleExtractor {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
@@ -177,6 +188,18 @@ export class ArticleExtractor {
 
   async extract(story: ExtractableStory): Promise<ExtractionResult> {
     const normalizedExcerpt = normalizeExtractedText(story.rawExcerpt ?? "");
+
+    if (isYouTubeUrl(story.url)) {
+      const title = normalizeExtractedText(story.title ?? "");
+      const text = normalizeExtractedText([title, normalizedExcerpt].filter(Boolean).join(". "));
+
+      if (text.length >= MIN_YOUTUBE_CONTENT_CHARS) {
+        return this.fallbackResult(text, story.imageUrl);
+      }
+
+      throw new StoryError("insufficient_content", { permanent: true });
+    }
+
     const fallback =
       normalizedExcerpt.length >= this.minContentChars
         ? this.fallbackResult(normalizedExcerpt, story.imageUrl)
