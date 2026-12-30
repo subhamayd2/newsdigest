@@ -1,10 +1,14 @@
 import "server-only";
 
 import { Query } from "node-appwrite";
-import { cache } from "react";
 
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
 import type { CatalogSubtopic, CatalogTopic } from "@/lib/preferences/selection";
+
+const TAXONOMY_TTL_MS = 5 * 60_000;
+
+let cachedTaxonomy: { value: CatalogTopic[]; expiresAt: number } | null = null;
+let taxonomyInFlight: Promise<CatalogTopic[]> | null = null;
 
 async function loadTaxonomy(): Promise<CatalogTopic[]> {
   const ids = getAppwriteIds();
@@ -54,4 +58,21 @@ async function loadTaxonomy(): Promise<CatalogTopic[]> {
     }));
 }
 
-export const getTaxonomy = cache(loadTaxonomy);
+export async function getTaxonomy(): Promise<CatalogTopic[]> {
+  if (cachedTaxonomy && cachedTaxonomy.expiresAt > Date.now()) {
+    return cachedTaxonomy.value;
+  }
+
+  if (!taxonomyInFlight) {
+    taxonomyInFlight = loadTaxonomy()
+      .then((value) => {
+        cachedTaxonomy = { value, expiresAt: Date.now() + TAXONOMY_TTL_MS };
+        return value;
+      })
+      .finally(() => {
+        taxonomyInFlight = null;
+      });
+  }
+
+  return taxonomyInFlight;
+}

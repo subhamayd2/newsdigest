@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { AppHeader } from "@/components/layout/app-header";
 import { SignOutButton } from "@/components/layout/sign-out-button";
@@ -18,8 +19,11 @@ export const metadata: Metadata = {
 export const instant = false;
 
 export default async function SettingsPage() {
-  const { user, preferences } = await requireOnboardedUser("/settings");
-  const topics = await getTaxonomy();
+  await connection();
+  const [{ user, preferences }, topics] = await Promise.all([
+    requireOnboardedUser("/settings"),
+    getTaxonomy(),
+  ]);
 
   return (
     <main className="flex min-h-dvh flex-1 flex-col bg-background text-foreground">

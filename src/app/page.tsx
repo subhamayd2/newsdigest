@@ -33,7 +33,27 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     topicIds = preferences.topicIds;
     subtopicIds = preferences.subtopicIds;
     localRegion = preferences.localRegion;
-    initialBookmarkedIds = await getBookmarkedStoryIdsForUser(user.$id);
+
+    const [bookmarkedIds, page] = await Promise.all([
+      getBookmarkedStoryIdsForUser(user.$id),
+      getFeedPage({
+        view,
+        topicIds,
+        subtopicIds,
+        localRegion,
+        limit: FEED_PAGE_SIZE,
+      }),
+    ]);
+    initialBookmarkedIds = bookmarkedIds;
+
+    return (
+      <FeedExperience
+        signedIn
+        initialView={view}
+        initialPage={page}
+        initialBookmarkedIds={initialBookmarkedIds}
+      />
+    );
   }
 
   const initialPage = await getFeedPage({
@@ -46,7 +66,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
   return (
     <FeedExperience
-      signedIn={Boolean(user)}
+      signedIn={false}
       initialView={view}
       initialPage={initialPage}
       initialBookmarkedIds={initialBookmarkedIds}
