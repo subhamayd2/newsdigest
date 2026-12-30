@@ -85,11 +85,43 @@ export function RelativeTime({ iso }: { iso: string }) {
   );
 }
 
+function StoryBackground({ story, priority }: { story: FeedStory; priority: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = Boolean(story.imageUrl) && !failed;
+
+  if (!showImage) {
+    return (
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)]"
+      />
+    );
+  }
+
+  return (
+    // Publisher images are hotlinked without the Next.js optimizer so third-party
+    // sites do not see a proxied image request; failed loads fall back to ink.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={story.imageUrl ?? undefined}
+      alt=""
+      loading={priority ? "eager" : "lazy"}
+      fetchPriority={priority ? "high" : "auto"}
+      decoding="async"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="absolute inset-0 size-full object-cover"
+    />
+  );
+}
+
 const actionButtonClassName =
   "inline-flex size-11 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/80 transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px";
 
 export function StoryCard({
   story,
+  priority,
   bookmarked,
   showBackToTop = false,
   onToggleBookmark,
@@ -97,6 +129,7 @@ export function StoryCard({
   onBackToTop,
 }: {
   story: FeedStory;
+  priority: boolean;
   bookmarked: boolean;
   showBackToTop?: boolean;
   onToggleBookmark: () => void;
@@ -109,8 +142,18 @@ export function StoryCard({
     <article
       aria-label={story.title}
       data-story-card
-      className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden bg-transparent text-foreground"
+      className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden rounded-[22px] bg-card text-foreground shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
     >
+      <StoryBackground story={story} priority={priority} />
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10"
+      />
+      <div
+        aria-hidden="true"
+        className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-background/85 to-transparent"
+      />
+
       <div className="absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
           type="button"
@@ -204,6 +247,8 @@ export function StoryCard({
           </div>
         </div>
       </div>
+
+      <div aria-hidden="true" className="deck-dim absolute inset-0 z-30 bg-black" />
     </article>
   );
 }

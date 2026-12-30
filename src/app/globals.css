@@ -133,6 +133,10 @@
 }
 
 @layer components {
+  .deck-dim {
+    opacity: var(--dim, 0);
+  }
+
   .story-reveal {
     --reveal-local: clamp(0, calc((var(--reveal, 1) - var(--stagger, 0)) * 4), 1);
     opacity: var(--reveal-local);
