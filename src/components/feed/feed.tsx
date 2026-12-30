@@ -51,7 +51,7 @@ const StoryMediaLayer = memo(
           <div
             key={story.id}
             data-story-slide
-            className="absolute inset-0 overflow-hidden bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)] will-change-transform"
+            className="absolute top-0 right-0 left-0 h-[calc(100%+1px)] overflow-hidden bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)] will-change-transform"
             style={{ transform: `translate3d(0, ${index * 100}%, 0)` }}
           >
             {story.imageUrl ? (
