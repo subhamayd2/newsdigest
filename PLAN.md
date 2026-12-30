@@ -43,7 +43,7 @@ Recommended defaults are used throughout this plan unless changed. None of them 
 | D7 | Chain implementation | Explicit stage modules calling OpenRouter's Decisions API (Jev) and Chat Completions API (Gemini) + Zod validation; LangChain.js optional | LangChain.js required |
 | D8 | Onboarding | Required after first sign-up: choose 1–5 of the 15 topics, optional subtopic narrowing; editable later in `/settings`; no skip by default | Skippable onboarding, exactly 5 topics required |
 | D9 | Interactions in v1 | Bookmark + share only | Likes/comments |
-| D10 | Hosting | Vercel for Next.js, Appwrite Cloud for backend | Appwrite Sites |
+| D10 | Hosting | Appwrite Sites for Next.js and Appwrite Cloud for backend (current decision); Vercel as an alternative | Vercel for Next.js + Appwrite Cloud |
 | D11 | Feed ordering | Newest first within the user's selected topics | Curated/personalized ranking |
 | D12 | News sources (v1) | Free sources only: Google News RSS (topic/query feeds), Hacker News Algolia, and direct publisher/community RSS/Atom; no paid news APIs or source API keys | Paid news API, other free feeds |
 
