@@ -936,6 +936,57 @@ test("processes a pending story end to end with retries and stale locks", async 
   assert.equal(staleTables.state.stories[0].attempts, 2);
 });
 
+test("tags local-news classifications with the default India region without overwriting a source region", async () => {
+  const localTopics = [
+    ...topicRows,
+    {
+      $id: "local-news",
+      name: "Local News",
+      description: "The city, region and civic life around you.",
+      active: true,
+      sortOrder: 2,
+    },
+  ];
+  const localSubtopics = [
+    ...subtopicRows,
+    {
+      $id: "local-news-city",
+      name: "City",
+      description: "Local government, services and daily life in the city.",
+      keywords: ["city"],
+      topicId: "local-news",
+      active: true,
+      sortOrder: 2,
+    },
+  ];
+  const { tables, state } = createFakeTables({
+    stories: [
+      pendingStory({ $id: "untagged-local", region: null }),
+      pendingStory({ $id: "kolkata-local", region: "kolkata" }),
+    ],
+    sources: [{ ...sourceRows[0], defaultSubtopicId: "local-news-city" }],
+    topics: localTopics,
+    subtopics: localSubtopics,
+  });
+  const { llm } = successLlm();
+
+  const summary = await runProcessStories({
+    tables,
+    config: makeConfig(),
+    llm,
+    jevClient: fakeJev({ choice: "local-news-city", confidence: 0.9 }),
+    fetchImpl: fetchNotFound,
+    now,
+  });
+
+  assert.equal(summary.counts.ready, 2);
+  const untagged = state.stories.find((story) => story.$id === "untagged-local");
+  const tagged = state.stories.find((story) => story.$id === "kolkata-local");
+  assert.equal(untagged?.topicId, "local-news");
+  assert.equal(untagged?.region, "india");
+  assert.equal(tagged?.region, "kolkata");
+});
+
 test("marks permanent failures failed and retries transient failures with backoff", async () => {
   const permanentTables = createFakeTables({
     stories: [pendingStory({ rawExcerpt: "Too short." })],

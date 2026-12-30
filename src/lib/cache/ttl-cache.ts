@@ -15,7 +15,32 @@ export class TtlPromiseCache<T> {
   constructor(
     private readonly ttlMs: number,
     private readonly now: () => number = () => Date.now(),
+    private readonly maxEntries = 200,
   ) {}
+
+  private store(key: string, value: T): void {
+    if (!this.entries.has(key) && this.entries.size >= this.maxEntries) {
+      const currentTime = this.now();
+
+      for (const [entryKey, entry] of this.entries) {
+        if (entry.expiresAt <= currentTime) {
+          this.entries.delete(entryKey);
+        }
+      }
+
+      while (this.entries.size >= this.maxEntries) {
+        const oldestKey = this.entries.keys().next().value;
+
+        if (oldestKey === undefined) {
+          break;
+        }
+
+        this.entries.delete(oldestKey);
+      }
+    }
+
+    this.entries.set(key, { value, expiresAt: this.now() + this.ttlMs });
+  }
 
   async get(key: string, loader: () => Promise<T>): Promise<T> {
     const entry = this.entries.get(key);
@@ -32,7 +57,7 @@ export class TtlPromiseCache<T> {
 
     const request = loader()
       .then((value) => {
-        this.entries.set(key, { value, expiresAt: this.now() + this.ttlMs });
+        this.store(key, value);
         return value;
       })
       .finally(() => {

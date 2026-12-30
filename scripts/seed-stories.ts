@@ -170,6 +170,7 @@ async function main() {
       keyPoints: story.keyPoints,
       topicId: story.topicId,
       subtopicId: story.subtopicId,
+      ...(story.topicId === "local-news" ? { region: "india" } : {}),
       summarySource: "llm",
       classificationSource: "llm",
       llmModel: "fixture",
