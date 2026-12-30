@@ -5,6 +5,7 @@ import { Query } from "node-appwrite";
 import { DEFAULT_LOCAL_REGION } from "@/lib/preferences/regions";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
 import { decodeFeedCursor, encodeFeedCursor } from "@/lib/stories/cursor";
+import { mergeFeedStreams, type MergeEntry } from "@/lib/stories/merge";
 import { resolveFollowedSubtopicIds } from "@/lib/stories/selection";
 import {
   FEED_LIMIT_MAX,
@@ -174,14 +175,7 @@ export async function getReadyStoriesByIds(ids: readonly string[]): Promise<Feed
   return stories;
 }
 
-type StreamEntry = {
-  story: FeedStory;
-  rowId: string;
-  publishedAt: number;
-  stream: "a" | "b";
-};
-
-function mapStreamEntry(row: unknown, names: TaxonomyNames, stream: "a" | "b"): StreamEntry | null {
+function mapStreamEntry(row: unknown, names: TaxonomyNames, stream: "a" | "b"): MergeEntry | null {
   const story = mapStoryRow(row as Record<string, unknown>, names);
 
   if (!story) {
@@ -196,21 +190,13 @@ function mapStreamEntry(row: unknown, names: TaxonomyNames, stream: "a" | "b"): 
   };
 }
 
-function compareStreamEntries(left: StreamEntry, right: StreamEntry): number {
-  if (left.publishedAt !== right.publishedAt) {
-    return right.publishedAt - left.publishedAt;
-  }
-
-  return right.story.id.localeCompare(left.story.id);
-}
-
 async function fetchStoryStream(options: {
   queries: string[];
   cursor: string | null;
   chunkSize: number;
   names: TaxonomyNames;
   stream: "a" | "b";
-}): Promise<StreamEntry[]> {
+}): Promise<MergeEntry[]> {
   const ids = getAppwriteIds();
   const queries = [...options.queries, Query.orderDesc("publishedAt")];
 
@@ -339,22 +325,13 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
     }),
   ]);
 
-  const merged = [...nonLocalEntries, ...localEntries].sort(compareStreamEntries);
-  const pageEntries = merged.slice(0, limit);
-  const hasMore = merged.length > limit;
-  let lastA = parsedCursor?.a ?? null;
-  let lastB = parsedCursor?.b ?? null;
-
-  for (const entry of pageEntries) {
-    if (entry.stream === "a") {
-      lastA = entry.rowId;
-    } else {
-      lastB = entry.rowId;
-    }
-  }
+  const merged = mergeFeedStreams(nonLocalEntries, localEntries, limit, {
+    a: parsedCursor?.a ?? null,
+    b: parsedCursor?.b ?? null,
+  });
 
   return {
-    stories: pageEntries.map((entry) => entry.story),
-    nextCursor: hasMore ? encodeFeedCursor({ a: lastA, b: lastB }) : null,
+    stories: merged.stories,
+    nextCursor: merged.nextCursor ? encodeFeedCursor(merged.nextCursor) : null,
   };
 }

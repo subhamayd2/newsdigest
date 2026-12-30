@@ -29,24 +29,34 @@ test("allows requests up to the limit and rejects the next one until reset", () 
   assert.equal(limiter.check("ip-1", 11_000).allowed, true);
 });
 
-test("extracts the client IP from proxy headers in priority order", () => {
+test("extracts the trusted client IP from proxy headers", () => {
   const makeRequest = (headers: Record<string, string>) =>
     new Request("http://localhost/api/feed", { headers });
 
-  assert.equal(getClientIp(makeRequest({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" })), "1.1.1.1");
-  assert.equal(
-    getClientIp(makeRequest({ "x-forwarded-for": "1.1.1.1", "x-real-ip": "3.3.3.3" })),
-    "3.3.3.3",
-  );
+  // Rightmost X-Forwarded-For entry is the hop appended by the trusted proxy.
+  assert.equal(getClientIp(makeRequest({ "x-forwarded-for": "1.1.1.1, 2.2.2.2" })), "2.2.2.2");
+  assert.equal(getClientIp(makeRequest({ "x-real-ip": "3.3.3.3" })), "3.3.3.3");
+  // Client-supplied cf-connecting-ip is ignored unless explicitly configured.
   assert.equal(
     getClientIp(
       makeRequest({
-        "x-forwarded-for": "1.1.1.1",
+        "x-forwarded-for": "1.1.1.1, 2.2.2.2",
         "x-real-ip": "3.3.3.3",
         "cf-connecting-ip": "4.4.4.4",
       }),
     ),
+    "2.2.2.2",
+  );
+  assert.equal(
+    getClientIp(
+      makeRequest({ "x-forwarded-for": "1.1.1.1", "cf-connecting-ip": "4.4.4.4" }),
+      "cf-connecting-ip",
+    ),
     "4.4.4.4",
+  );
+  assert.equal(
+    getClientIp(makeRequest({ "x-forwarded-for": "1.1.1.1", "x-real-ip": "3.3.3.3" }), "x-real-ip"),
+    "3.3.3.3",
   );
   assert.equal(getClientIp(makeRequest({})), "unknown");
 });

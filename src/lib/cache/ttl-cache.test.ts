@@ -56,6 +56,21 @@ test("clear removes cached entries", async () => {
   assert.equal(await cache.get("k", load), 2);
 });
 
+test("delete invalidates one key only", async () => {
+  const cache = new TtlPromiseCache<number>(10_000, () => 0);
+  let loads = 0;
+  const load = async () => {
+    loads += 1;
+    return loads;
+  };
+
+  await cache.get("a", load);
+  await cache.get("b", load);
+  cache.delete("a");
+  assert.equal(await cache.get("a", load), 3);
+  assert.equal(await cache.get("b", load), 2);
+});
+
 test("bounds stored entries and evicts the oldest key", async () => {
   const now = 0;
   const cache = new TtlPromiseCache<number>(10_000, () => now, 2);

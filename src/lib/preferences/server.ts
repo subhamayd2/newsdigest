@@ -4,6 +4,15 @@ import { redirect } from "next/navigation";
 
 import { requireUser } from "@/lib/appwrite/auth-server";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
+import { TtlPromiseCache } from "@/lib/cache/ttl-cache";
+
+const PREFERENCES_TTL_MS = 10_000;
+
+const preferencesCache = new TtlPromiseCache<UserPreferences | null>(PREFERENCES_TTL_MS);
+
+export function clearPreferencesCacheForUser(userId: string): void {
+  preferencesCache.delete(userId);
+}
 
 export type UserPreferences = {
   topicIds: string[];
@@ -31,36 +40,38 @@ function toStringArray(value: unknown): string[] {
 }
 
 export async function getPreferencesForUser(userId: string): Promise<UserPreferences | null> {
-  const ids = getAppwriteIds();
+  return preferencesCache.get(userId, async () => {
+    const ids = getAppwriteIds();
 
-  try {
-    const row = await getReadTablesDB().getRow({
-      databaseId: ids.databaseId,
-      tableId: ids.collections.preferences,
-      rowId: userId,
-    });
+    try {
+      const row = await getReadTablesDB().getRow({
+        databaseId: ids.databaseId,
+        tableId: ids.collections.preferences,
+        rowId: userId,
+      });
 
-    return {
-      topicIds: toStringArray(row.topicIds),
-      subtopicIds: toStringArray(row.subtopicIds),
-      localRegion:
-        typeof row.localRegion === "string" && row.localRegion.trim() !== ""
-          ? row.localRegion.trim()
-          : null,
-      localRegionLabel:
-        typeof row.localRegionLabel === "string" && row.localRegionLabel.trim() !== ""
-          ? row.localRegionLabel.trim()
-          : null,
-      onboardingCompletedAt:
-        typeof row.onboardingCompletedAt === "string" ? row.onboardingCompletedAt : null,
-    };
-  } catch (error) {
-    if (isNotFoundError(error)) {
-      return null;
+      return {
+        topicIds: toStringArray(row.topicIds),
+        subtopicIds: toStringArray(row.subtopicIds),
+        localRegion:
+          typeof row.localRegion === "string" && row.localRegion.trim() !== ""
+            ? row.localRegion.trim()
+            : null,
+        localRegionLabel:
+          typeof row.localRegionLabel === "string" && row.localRegionLabel.trim() !== ""
+            ? row.localRegionLabel.trim()
+            : null,
+        onboardingCompletedAt:
+          typeof row.onboardingCompletedAt === "string" ? row.onboardingCompletedAt : null,
+      };
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return null;
+      }
+
+      throw error;
     }
-
-    throw error;
-  }
+  });
 }
 
 /**

@@ -13,7 +13,7 @@ import {
   SELECTION_ERRORS,
   type NormalizedSelection,
 } from "@/lib/preferences/selection";
-import { getPreferencesForUser } from "@/lib/preferences/server";
+import { clearPreferencesCacheForUser, getPreferencesForUser } from "@/lib/preferences/server";
 import { getTaxonomy } from "@/lib/taxonomy/queries";
 
 export type SavePreferencesInput = {
@@ -137,6 +137,7 @@ export async function savePreferences(input: SavePreferencesInput): Promise<Save
       });
     }
 
+    clearPreferencesCacheForUser(user.$id);
     revalidatePath("/onboarding");
     revalidatePath("/settings");
     revalidatePath("/");
@@ -194,6 +195,7 @@ export async function updateLocalRegion(input: {
       },
     });
 
+    clearPreferencesCacheForUser(user.$id);
     revalidatePath("/settings");
     revalidatePath("/");
 

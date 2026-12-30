@@ -28,6 +28,7 @@ export const serverEnvSchema = publicEnvSchema.extend({
   APPWRITE_STORIES_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_PREFERENCES_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_BOOKMARKS_COLLECTION_ID: optionalNonEmpty,
+  CLIENT_IP_HEADER: optionalNonEmpty,
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;

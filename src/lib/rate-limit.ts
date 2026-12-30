@@ -77,30 +77,50 @@ export class FixedWindowRateLimiter {
   }
 }
 
-export function getClientIp(request: Request): string {
-  const clientIp = request.headers.get("cf-connecting-ip")?.trim();
-
-  if (clientIp) {
-    return clientIp;
+function lastForwardedIp(forwardedFor: string | null): string | null {
+  if (!forwardedFor) {
+    return null;
   }
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
+  const parts = forwardedFor
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
 
-  if (realIp) {
-    return realIp;
+  return parts[parts.length - 1] ?? null;
+}
+
+/**
+ * Resolves the client IP behind Appwrite Sites'/proxies' headers. Defaults to
+ * the rightmost X-Forwarded-For hop (the one appended by the trusted proxy) so
+ * a client-supplied leftmost value cannot spoof the rate-limit key. Set
+ * CLIENT_IP_HEADER (e.g. x-real-ip or cf-connecting-ip) if the host provides a
+ * single trusted header instead.
+ */
+export function getClientIp(request: Request, trustedHeader?: string): string {
+  const configuredHeader = (trustedHeader ?? process.env.CLIENT_IP_HEADER ?? "x-forwarded-for")
+    .trim()
+    .toLowerCase();
+
+  if (configuredHeader === "x-forwarded-for") {
+    return (
+      lastForwardedIp(request.headers.get("x-forwarded-for")) ??
+      request.headers.get("x-real-ip")?.trim() ??
+      "unknown"
+    );
   }
 
-  const forwardedFor = request.headers.get("x-forwarded-for");
+  const configuredValue = request.headers.get(configuredHeader)?.split(",")[0]?.trim();
 
-  if (forwardedFor) {
-    const first = forwardedFor.split(",")[0]?.trim();
-
-    if (first) {
-      return first;
-    }
+  if (configuredValue) {
+    return configuredValue;
   }
 
-  return "unknown";
+  return (
+    lastForwardedIp(request.headers.get("x-forwarded-for")) ??
+    request.headers.get("x-real-ip")?.trim() ??
+    "unknown"
+  );
 }
 
 export const feedRateLimiter = new FixedWindowRateLimiter({ limit: 120, windowMs: 60_000 });
