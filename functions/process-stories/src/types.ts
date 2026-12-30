@@ -50,6 +50,7 @@ export type StoryRow = {
   urlHash: string;
   sourceId: string;
   sourceName: string;
+  region?: string | null;
   title: string;
   rawExcerpt?: string | null;
   imageUrl?: string | null;

@@ -436,6 +436,7 @@ async function processStory(args: ProcessStoryArgs): Promise<StoryResult> {
         keyPoints: summarized.keyPoints,
         topicId: classification.topicId,
         subtopicId: classification.subtopicId,
+        ...(classification.topicId === "local-news" && !story.region ? { region: "india" } : {}),
         summarySource: "llm",
         classificationSource: classification.classificationSource,
         ...(classificationConfidence !== undefined ? { classificationConfidence } : {}),

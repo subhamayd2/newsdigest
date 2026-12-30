@@ -2,9 +2,10 @@ import "server-only";
 
 import { Query } from "node-appwrite";
 
-import { normalizeLocalRegion } from "@/lib/preferences/regions";
+import { DEFAULT_LOCAL_REGION } from "@/lib/preferences/regions";
 import { getAppwriteIds, getReadTablesDB } from "@/lib/appwrite/server";
-import { matchesLocalNewsRegion, resolveFollowedSubtopicIds } from "@/lib/stories/selection";
+import { decodeFeedCursor, encodeFeedCursor } from "@/lib/stories/cursor";
+import { resolveFollowedSubtopicIds } from "@/lib/stories/selection";
 import {
   FEED_LIMIT_MAX,
   FEED_LIMIT_MIN,
@@ -173,114 +174,187 @@ export async function getReadyStoriesByIds(ids: readonly string[]): Promise<Feed
   return stories;
 }
 
+type StreamEntry = {
+  story: FeedStory;
+  rowId: string;
+  publishedAt: number;
+  stream: "a" | "b";
+};
+
+function mapStreamEntry(row: unknown, names: TaxonomyNames, stream: "a" | "b"): StreamEntry | null {
+  const story = mapStoryRow(row as Record<string, unknown>, names);
+
+  if (!story) {
+    return null;
+  }
+
+  return {
+    story,
+    rowId: story.id,
+    publishedAt: Date.parse(story.publishedAt),
+    stream,
+  };
+}
+
+function compareStreamEntries(left: StreamEntry, right: StreamEntry): number {
+  if (left.publishedAt !== right.publishedAt) {
+    return right.publishedAt - left.publishedAt;
+  }
+
+  return right.story.id.localeCompare(left.story.id);
+}
+
+async function fetchStoryStream(options: {
+  queries: string[];
+  cursor: string | null;
+  chunkSize: number;
+  names: TaxonomyNames;
+  stream: "a" | "b";
+}): Promise<StreamEntry[]> {
+  const ids = getAppwriteIds();
+  const queries = [...options.queries, Query.orderDesc("publishedAt")];
+
+  if (options.cursor) {
+    queries.push(Query.cursorAfter(options.cursor));
+  }
+
+  queries.push(Query.limit(options.chunkSize));
+
+  const result = await getReadTablesDB().listRows({
+    databaseId: ids.databaseId,
+    tableId: ids.collections.stories,
+    queries,
+  });
+
+  return result.rows.flatMap((row) => {
+    const entry = mapStreamEntry(row, options.names, options.stream);
+    return entry ? [entry] : [];
+  });
+}
+
 export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
   const limit = clampLimit(input.limit);
   const taxonomy = await getTaxonomy();
   const names = buildTaxonomyNames(taxonomy);
+  const parsedCursor = input.cursor ? decodeFeedCursor(input.cursor) : null;
 
-  let followedSubtopicIds: string[] | null = null;
-  let localNewsSubtopicIds = new Set<string>();
-  const readerRegion = normalizeLocalRegion(input.localRegion);
-
-  if (input.view === "for-you") {
-    followedSubtopicIds = resolveFollowedSubtopicIds(taxonomy, {
-      topicIds: input.topicIds ?? [],
-      subtopicIds: input.subtopicIds ?? [],
+  if (input.view === "top") {
+    const entries = await fetchStoryStream({
+      queries: [Query.equal("status", "ready")],
+      cursor: parsedCursor?.a ?? null,
+      chunkSize: limit + 1,
+      names,
+      stream: "a",
     });
+    const page = entries.slice(0, limit);
+    const hasMore = entries.length > limit;
+    const last = page[page.length - 1];
 
-    if (followedSubtopicIds.length === 0) {
-      return { stories: [], nextCursor: null };
-    }
-
-    const localNewsTopic = taxonomy.find(
-      (topic) => topic.id === "local-news" || topic.name === "Local News",
-    );
-    localNewsSubtopicIds = new Set(
-      (localNewsTopic?.subtopics ?? []).map((subtopic) => subtopic.id),
-    );
+    return {
+      stories: page.map((entry) => entry.story),
+      nextCursor: hasMore && last ? encodeFeedCursor({ a: last.rowId, b: null }) : null,
+    };
   }
 
-  const queries = [Query.equal("status", "ready")];
+  const followedSubtopicIds = resolveFollowedSubtopicIds(taxonomy, {
+    topicIds: input.topicIds ?? [],
+    subtopicIds: input.subtopicIds ?? [],
+  });
 
-  if (followedSubtopicIds) {
-    queries.push(Query.equal("subtopicId", followedSubtopicIds));
+  if (followedSubtopicIds.length === 0) {
+    return { stories: [], nextCursor: null };
   }
 
-  queries.push(Query.orderDesc("publishedAt"));
+  const localNewsTopic = taxonomy.find(
+    (topic) => topic.id === "local-news" || topic.name === "Local News",
+  );
+  const localNewsSubtopicIds = new Set(
+    (localNewsTopic?.subtopics ?? []).map((subtopic) => subtopic.id),
+  );
+  const localSubtopicIds = followedSubtopicIds.filter((id) => localNewsSubtopicIds.has(id));
+  const nonLocalSubtopicIds = followedSubtopicIds.filter((id) => !localNewsSubtopicIds.has(id));
+  const readerRegion =
+    typeof input.localRegion === "string" && input.localRegion.trim() !== ""
+      ? input.localRegion.trim()
+      : DEFAULT_LOCAL_REGION;
 
-  const ids = getAppwriteIds();
-  const tables = getReadTablesDB();
-  const chunkSize = input.view === "for-you" ? 100 : limit + 1;
-  const maxScanIterations = input.view === "for-you" ? 10 : 1;
-  const collected: { story: FeedStory; rowId: string }[] = [];
-  let scanCursor = input.cursor;
-  let exhausted = false;
-
-  for (let iteration = 0; iteration < maxScanIterations; iteration += 1) {
-    if (collected.length > limit || exhausted) {
-      break;
-    }
-
-    const pageQueries = [...queries];
-
-    if (scanCursor) {
-      pageQueries.push(Query.cursorAfter(scanCursor));
-    }
-
-    pageQueries.push(Query.limit(chunkSize));
-
-    const result = await tables.listRows({
-      databaseId: ids.databaseId,
-      tableId: ids.collections.stories,
-      queries: pageQueries,
+  if (nonLocalSubtopicIds.length === 0) {
+    const entries = await fetchStoryStream({
+      queries: [
+        Query.equal("status", "ready"),
+        Query.equal("subtopicId", localSubtopicIds),
+        Query.equal("region", readerRegion),
+      ],
+      cursor: parsedCursor?.b ?? null,
+      chunkSize: limit + 1,
+      names,
+      stream: "b",
     });
-    const rows = result.rows;
+    const page = entries.slice(0, limit);
+    const hasMore = entries.length > limit;
+    const last = page[page.length - 1];
 
-    if (rows.length === 0) {
-      exhausted = true;
-      break;
-    }
-
-    for (const row of rows) {
-      const record = row as unknown as Record<string, unknown>;
-      const story = mapStoryRow(record, names);
-
-      if (!story) {
-        continue;
-      }
-
-      const subtopicId = typeof record.subtopicId === "string" ? record.subtopicId : "";
-
-      if (
-        localNewsSubtopicIds.has(subtopicId) &&
-        !matchesLocalNewsRegion(
-          typeof record.region === "string" ? record.region : null,
-          readerRegion,
-        )
-      ) {
-        continue;
-      }
-
-      collected.push({ story, rowId: row.$id });
-
-      if (collected.length > limit) {
-        break;
-      }
-    }
-
-    scanCursor = rows[rows.length - 1].$id;
-
-    if (rows.length < chunkSize) {
-      exhausted = true;
-    }
+    return {
+      stories: page.map((entry) => entry.story),
+      nextCursor: hasMore && last ? encodeFeedCursor({ a: null, b: last.rowId }) : null,
+    };
   }
 
-  const pageEntries = collected.slice(0, limit);
-  const hasMore = collected.length > limit;
-  const lastEntry = pageEntries[pageEntries.length - 1];
+  if (localSubtopicIds.length === 0) {
+    const entries = await fetchStoryStream({
+      queries: [Query.equal("status", "ready"), Query.equal("subtopicId", nonLocalSubtopicIds)],
+      cursor: parsedCursor?.a ?? null,
+      chunkSize: limit + 1,
+      names,
+      stream: "a",
+    });
+    const page = entries.slice(0, limit);
+    const hasMore = entries.length > limit;
+    const last = page[page.length - 1];
+
+    return {
+      stories: page.map((entry) => entry.story),
+      nextCursor: hasMore && last ? encodeFeedCursor({ a: last.rowId, b: null }) : null,
+    };
+  }
+
+  const [nonLocalEntries, localEntries] = await Promise.all([
+    fetchStoryStream({
+      queries: [Query.equal("status", "ready"), Query.equal("subtopicId", nonLocalSubtopicIds)],
+      cursor: parsedCursor?.a ?? null,
+      chunkSize: limit + 1,
+      names,
+      stream: "a",
+    }),
+    fetchStoryStream({
+      queries: [
+        Query.equal("status", "ready"),
+        Query.equal("subtopicId", localSubtopicIds),
+        Query.equal("region", readerRegion),
+      ],
+      cursor: parsedCursor?.b ?? null,
+      chunkSize: limit + 1,
+      names,
+      stream: "b",
+    }),
+  ]);
+
+  const merged = [...nonLocalEntries, ...localEntries].sort(compareStreamEntries);
+  const pageEntries = merged.slice(0, limit);
+  const hasMore = merged.length > limit;
+  let lastA = parsedCursor?.a ?? null;
+  let lastB = parsedCursor?.b ?? null;
+
+  for (const entry of pageEntries) {
+    if (entry.stream === "a") {
+      lastA = entry.rowId;
+    } else {
+      lastB = entry.rowId;
+    }
+  }
 
   return {
     stories: pageEntries.map((entry) => entry.story),
-    nextCursor: hasMore && lastEntry ? lastEntry.rowId : null,
+    nextCursor: hasMore ? encodeFeedCursor({ a: lastA, b: lastB }) : null,
   };
 }

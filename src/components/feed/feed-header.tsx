@@ -14,9 +14,11 @@ const iconLinkClassName =
 function FeedViewSwitch({
   view,
   onViewChange,
+  onViewPrefetch,
 }: {
   view: FeedView;
   onViewChange: (view: FeedView) => void;
+  onViewPrefetch?: (view: FeedView) => void;
 }) {
   const buttonClassName =
     "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none focus-visible:ring-2 focus-visible:ring-foreground/60";
@@ -27,6 +29,16 @@ function FeedViewSwitch({
         type="button"
         aria-current={view === "for-you" ? "page" : undefined}
         onClick={() => onViewChange("for-you")}
+        onPointerEnter={() => {
+          if (view !== "for-you") {
+            onViewPrefetch?.("for-you");
+          }
+        }}
+        onFocus={() => {
+          if (view !== "for-you") {
+            onViewPrefetch?.("for-you");
+          }
+        }}
         className={cn(
           buttonClassName,
           view === "for-you"
@@ -40,6 +52,16 @@ function FeedViewSwitch({
         type="button"
         aria-current={view === "top" ? "page" : undefined}
         onClick={() => onViewChange("top")}
+        onPointerEnter={() => {
+          if (view !== "top") {
+            onViewPrefetch?.("top");
+          }
+        }}
+        onFocus={() => {
+          if (view !== "top") {
+            onViewPrefetch?.("top");
+          }
+        }}
         className={cn(
           buttonClassName,
           view === "top"
@@ -57,10 +79,12 @@ export function FeedHeader({
   view,
   signedIn,
   onViewChange,
+  onViewPrefetch,
 }: {
   view: FeedView;
   signedIn: boolean;
   onViewChange: (view: FeedView) => void;
+  onViewPrefetch?: (view: FeedView) => void;
 }) {
   return (
     <header className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-4 pt-[max(0.75rem,env(safe-area-inset-top))]">
@@ -75,7 +99,11 @@ export function FeedHeader({
       <div className="pointer-events-auto flex items-center gap-1">
         {signedIn ? (
           <>
-            <FeedViewSwitch view={view} onViewChange={onViewChange} />
+            <FeedViewSwitch
+              view={view}
+              onViewChange={onViewChange}
+              onViewPrefetch={onViewPrefetch}
+            />
             <Link href="/settings" aria-label="Settings" className={iconLinkClassName}>
               <Settings aria-hidden="true" className="size-4.5" />
             </Link>

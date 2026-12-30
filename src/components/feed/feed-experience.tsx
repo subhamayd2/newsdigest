@@ -275,19 +275,16 @@ export function FeedExperience({
     [loadPage],
   );
 
-  useEffect(() => {
-    if (!signedIn) {
-      return;
-    }
+  const prefetchView = useCallback(
+    (target: FeedView) => {
+      if (!signedIn || target === latestViewRef.current || cacheRef.current[target]) {
+        return;
+      }
 
-    const other: FeedView = initialView === "for-you" ? "top" : "for-you";
-
-    if (cacheRef.current[other]) {
-      return;
-    }
-
-    void loadPage(other).catch(() => {});
-  }, [initialView, loadPage, signedIn]);
+      void loadPage(target).catch(() => {});
+    },
+    [loadPage, signedIn],
+  );
 
   useEffect(() => {
     function handlePopState() {
@@ -318,7 +315,12 @@ export function FeedExperience({
   return (
     <main className="relative h-dvh overflow-hidden bg-background text-foreground">
       <div className="relative mx-auto h-dvh w-full max-w-[480px] sm:border-x sm:border-border">
-        <FeedHeader view={view} signedIn={signedIn} onViewChange={handleViewChange} />
+        <FeedHeader
+          view={view}
+          signedIn={signedIn}
+          onViewChange={handleViewChange}
+          onViewPrefetch={signedIn ? prefetchView : undefined}
+        />
         {loading ? <FeedLoadingState /> : null}
         {!loading && failed ? <FeedLoadError onRetry={() => void changeView(view, false)} /> : null}
         {!loading && !failed && activePage ? (

@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/appwrite/auth-server";
 import { getBookmarkedStoryIdsForUser } from "@/lib/bookmarks/queries";
 import { getPreferencesForUser } from "@/lib/preferences/server";
 import { getFeedPage } from "@/lib/stories/queries";
+import { getCachedTopFeedPage } from "@/lib/stories/top-cache";
 import { FEED_PAGE_SIZE, type FeedView } from "@/lib/stories/types";
 
 export const instant = false;
@@ -36,13 +37,15 @@ export default async function Home({ searchParams }: PageProps<"/">) {
 
     const [bookmarkedIds, page] = await Promise.all([
       getBookmarkedStoryIdsForUser(user.$id),
-      getFeedPage({
-        view,
-        topicIds,
-        subtopicIds,
-        localRegion,
-        limit: FEED_PAGE_SIZE,
-      }),
+      view === "top"
+        ? getCachedTopFeedPage({ limit: FEED_PAGE_SIZE })
+        : getFeedPage({
+            view,
+            topicIds,
+            subtopicIds,
+            localRegion,
+            limit: FEED_PAGE_SIZE,
+          }),
     ]);
     initialBookmarkedIds = bookmarkedIds;
 
@@ -56,13 +59,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     );
   }
 
-  const initialPage = await getFeedPage({
-    view,
-    topicIds,
-    subtopicIds,
-    localRegion,
-    limit: FEED_PAGE_SIZE,
-  });
+  const initialPage = await getCachedTopFeedPage({ limit: FEED_PAGE_SIZE });
 
   return (
     <FeedExperience

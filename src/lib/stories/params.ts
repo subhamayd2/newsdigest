@@ -1,11 +1,13 @@
 import { z } from "zod";
 
+import { isValidFeedCursorToken } from "@/lib/stories/cursor";
 import { FEED_LIMIT_MAX, FEED_LIMIT_MIN, FEED_PAGE_SIZE, type FeedView } from "@/lib/stories/types";
 
 const cursorSchema = z
   .string()
   .trim()
-  .regex(/^[A-Za-z0-9._-]{1,36}$/, "Invalid cursor");
+  .max(200)
+  .refine(isValidFeedCursorToken, { message: "Invalid cursor" });
 
 const feedQuerySchema = z.object({
   view: z.enum(["for-you", "top"]).optional(),

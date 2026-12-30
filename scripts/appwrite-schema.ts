@@ -302,6 +302,12 @@ export const TABLE_SPECS: Record<TableKey, TableSpec> = {
         orders: ["asc", "asc", "desc"],
       },
       {
+        key: "status_subtopic_region_published",
+        type: "key",
+        columns: ["status", "subtopicId", "region", "publishedAt"],
+        orders: ["asc", "asc", "asc", "desc"],
+      },
+      {
         key: "status_next_attempt",
         type: "key",
         columns: ["status", "nextAttemptAt"],

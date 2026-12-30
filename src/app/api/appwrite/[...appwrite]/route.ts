@@ -1,6 +1,7 @@
 import { createAppwriteHandlers } from "@appwrite.io/react/handlers/next";
 
 import { getServerEnv } from "@/lib/env";
+import { authRateLimiter, getClientIp, rateLimitHeaders } from "@/lib/rate-limit";
 
 function handlers() {
   const env = getServerEnv();
@@ -15,10 +16,35 @@ function handlers() {
   });
 }
 
+function rateLimited(request: Request): Response | null {
+  const result = authRateLimiter.check(getClientIp(request));
+
+  if (result.allowed) {
+    return null;
+  }
+
+  return Response.json(
+    { error: "Too many authentication attempts. Try again shortly." },
+    { status: 429, headers: rateLimitHeaders(result) },
+  );
+}
+
 export async function GET(request: Request) {
+  const limited = rateLimited(request);
+
+  if (limited) {
+    return limited;
+  }
+
   return handlers().GET(request);
 }
 
 export async function POST(request: Request) {
+  const limited = rateLimited(request);
+
+  if (limited) {
+    return limited;
+  }
+
   return handlers().POST(request);
 }
