@@ -186,17 +186,6 @@ export function StoryCard({
         >
           <Share2 aria-hidden="true" className="size-5" />
         </button>
-        {showBackToTop && onBackToTop ? (
-          <button
-            type="button"
-            aria-label="Back to top"
-            title="Back to top"
-            onClick={onBackToTop}
-            className={actionButtonClassName}
-          >
-            <ArrowUp aria-hidden="true" className="size-5" />
-          </button>
-        ) : null}
       </div>
 
       <div className="relative z-10 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24 [@media(max-height:700px)]:pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -238,7 +227,20 @@ export function StoryCard({
             Read full story
             <span aria-hidden="true">↗</span>
           </a>
-          <span className="text-xs text-foreground/55">AI summary</span>
+          <div className="flex items-center gap-2.5">
+            <span className="text-xs text-foreground/55">AI summary</span>
+            {showBackToTop && onBackToTop ? (
+              <button
+                type="button"
+                aria-label="Back to top"
+                title="Back to top"
+                onClick={onBackToTop}
+                className={actionButtonClassName}
+              >
+                <ArrowUp aria-hidden="true" className="size-5" />
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
     </article>
