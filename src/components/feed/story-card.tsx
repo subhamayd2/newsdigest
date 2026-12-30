@@ -3,7 +3,6 @@
 import { ArrowUp, Bookmark, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { StoryRail } from "@/components/digest/story-rail";
 import type { FeedStory } from "@/lib/stories/types";
 import { cn } from "@/lib/utils";
 
@@ -112,7 +111,8 @@ function StoryBackground({ story, priority }: { story: FeedStory; priority: bool
       draggable={false}
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className="absolute inset-0 size-full object-cover"
+      data-story-media
+      className="absolute inset-0 size-full scale-[1.02] object-cover will-change-transform"
     />
   );
 }
@@ -122,8 +122,6 @@ const actionButtonClassName =
 
 export function StoryCard({
   story,
-  index,
-  total,
   priority,
   bookmarked,
   showBackToTop = false,
@@ -132,8 +130,6 @@ export function StoryCard({
   onBackToTop,
 }: {
   story: FeedStory;
-  index: number;
-  total: number;
   priority: boolean;
   bookmarked: boolean;
   showBackToTop?: boolean;
@@ -146,6 +142,7 @@ export function StoryCard({
   return (
     <article
       aria-label={story.title}
+      data-story-card
       className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden bg-card text-foreground"
     >
       <StoryBackground story={story} priority={priority} />
@@ -157,12 +154,6 @@ export function StoryCard({
       <div
         aria-hidden="true"
         className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-background/85 to-transparent"
-      />
-
-      <StoryRail
-        count={total}
-        active={index}
-        className="absolute top-1/2 left-3 z-10 h-24 -translate-y-1/2"
       />
 
       <div className="absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col gap-2">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useAuth } from "@appwrite.io/react";
-import { LogOut, Settings } from "lucide-react";
+import { Bookmark, LogOut, Settings } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -84,6 +84,9 @@ export function AccountMenu() {
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => router.push("/saved")}>
+          <Bookmark aria-hidden="true" /> Saved stories
+        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => router.push("/settings")}>
           <Settings aria-hidden="true" /> Settings
         </DropdownMenuItem>

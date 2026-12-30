@@ -1,15 +1,11 @@
 "use client";
 
-import { Bookmark, Settings } from "lucide-react";
 import Link from "next/link";
 
 import { AccountMenu } from "@/components/layout/account-menu";
 import { Brand } from "@/components/layout/brand";
 import { cn } from "@/lib/utils";
 import type { FeedView } from "@/lib/stories/types";
-
-const iconLinkClassName =
-  "inline-flex size-9 items-center justify-center rounded-lg text-foreground/80 transition-[color,background-color] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-foreground/10 hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60";
 
 function FeedViewSwitch({
   view,
@@ -98,19 +94,7 @@ export function FeedHeader({
 
       <div className="pointer-events-auto flex items-center gap-1">
         {signedIn ? (
-          <>
-            <FeedViewSwitch
-              view={view}
-              onViewChange={onViewChange}
-              onViewPrefetch={onViewPrefetch}
-            />
-            <Link href="/settings" aria-label="Settings" className={iconLinkClassName}>
-              <Settings aria-hidden="true" className="size-4.5" />
-            </Link>
-            <Link href="/saved" aria-label="Saved stories" className={iconLinkClassName}>
-              <Bookmark aria-hidden="true" className="size-4.5" />
-            </Link>
-          </>
+          <FeedViewSwitch view={view} onViewChange={onViewChange} onViewPrefetch={onViewPrefetch} />
         ) : null}
         <AccountMenu />
       </div>
