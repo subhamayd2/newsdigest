@@ -134,10 +134,9 @@
 
 @layer components {
   .story-reveal {
-    --reveal-local: clamp(0, calc((var(--reveal, 1) - var(--stagger, 0)) * 3.5), 1);
+    --reveal-local: clamp(0, calc((var(--reveal, 1) - var(--stagger, 0)) * 4), 1);
     opacity: var(--reveal-local);
-    transform: translate3d(0, calc((1 - var(--reveal-local)) * 10px), 0);
-    will-change: opacity, transform;
+    transform: translate3d(0, calc((1 - var(--reveal-local)) * 4px), 0);
   }
 
   .story-reveal[data-stagger="0"] {
