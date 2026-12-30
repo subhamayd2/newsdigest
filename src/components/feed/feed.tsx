@@ -483,7 +483,7 @@ export function Feed({
 
     const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
     const omega = 12;
-    const zeta = 0.82;
+    const zeta = 1;
     const stiffness = omega * omega;
     const damping = 2 * zeta * omega;
     let position = scroller.scrollTop;
