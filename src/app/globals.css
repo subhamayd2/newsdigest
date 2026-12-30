@@ -133,11 +133,6 @@
 }
 
 @layer components {
-  .story-scrim {
-    opacity: var(--reveal, 1);
-    will-change: opacity;
-  }
-
   .story-reveal {
     --reveal-local: clamp(0, calc((var(--reveal, 1) - var(--stagger, 0)) * 3.5), 1);
     opacity: var(--reveal-local);

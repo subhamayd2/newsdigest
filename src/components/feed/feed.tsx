@@ -808,6 +808,10 @@ export function Feed({
   return (
     <>
       <StoryMediaLayer ref={mediaLayerRef} stories={stories} />
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-[5]">
+        <div className="absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10" />
+        <div className="absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-background/85 to-transparent" />
+      </div>
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-3 z-20 h-24 w-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15"

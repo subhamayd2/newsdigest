@@ -111,15 +111,6 @@ export function StoryCard({
       data-story-card
       className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden bg-transparent text-foreground"
     >
-      <div
-        aria-hidden="true"
-        className="story-scrim absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10"
-      />
-      <div
-        aria-hidden="true"
-        className="story-scrim absolute inset-x-0 top-0 h-36 bg-gradient-to-b from-background/85 to-transparent"
-      />
-
       <div className="absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col gap-2">
         <button
           type="button"
