@@ -51,7 +51,7 @@ const StoryMediaLayer = memo(
           <div
             key={story.id}
             data-story-slide
-            className="absolute top-0 right-0 left-0 h-[calc(100%+1px)] overflow-hidden bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)] will-change-transform"
+            className="absolute top-0 right-0 left-0 h-[calc(100%+1px)] overflow-hidden bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)]"
             style={{ transform: `translate3d(0, ${index * 100}%, 0)` }}
           >
             {story.imageUrl ? (
@@ -531,9 +531,8 @@ export function Feed({
     }
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let frame = 0;
+    let settleTimer: number | null = null;
     const update = () => {
-      frame = 0;
       const cardHeight = scroller.clientHeight || 1;
       const scrollTop = scroller.scrollTop;
       const active = scrollTop / cardHeight;
@@ -541,9 +540,6 @@ export function Feed({
       const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
       const fractional = active - Math.floor(active);
       const parallax = reduceMotion ? 0 : Math.sin(Math.PI * fractional) * 0.2;
-
-      setShowBackToTop(scrollTop > Math.max(80, cardHeight * 0.35));
-      setActiveIndex(Math.round(active));
 
       if (railHandleRef.current) {
         railHandleRef.current.style.transform = `translate3d(0, ${(progress * 80).toFixed(1)}px, 0)`;
@@ -579,11 +575,21 @@ export function Feed({
         const translate = (index - active - parallax) * cardHeight;
         slide.style.transform = `translate3d(0, ${translate.toFixed(1)}px, 0)`;
       }
+
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
+      }
+
+      settleTimer = window.setTimeout(() => {
+        settleTimer = null;
+        const currentCardHeight = scroller.clientHeight || 1;
+        const currentScrollTop = scroller.scrollTop;
+        setShowBackToTop(currentScrollTop > Math.max(80, currentCardHeight * 0.35));
+        setActiveIndex(Math.round(currentScrollTop / currentCardHeight));
+      }, 120);
     };
     const handleScroll = () => {
-      if (!frame) {
-        frame = window.requestAnimationFrame(update);
-      }
+      update();
     };
 
     update();
@@ -591,8 +597,8 @@ export function Feed({
 
     return () => {
       scroller.removeEventListener("scroll", handleScroll);
-      if (frame) {
-        window.cancelAnimationFrame(frame);
+      if (settleTimer !== null) {
+        window.clearTimeout(settleTimer);
       }
     };
   }, [stories.length]);
