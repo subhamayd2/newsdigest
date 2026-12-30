@@ -14,7 +14,7 @@ export type SavedStoryEntry = {
 
 async function listBookmarkRowsForUser(userId: string): Promise<BookmarkReference[]> {
   const ids = getAppwriteIds();
-  const tables = getReadTablesDB();
+  const tables = await getReadTablesDB();
   const references: BookmarkReference[] = [];
   let cursor: string | undefined;
 

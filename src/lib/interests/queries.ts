@@ -27,7 +27,8 @@ export function clearInterestsCache(): void {
 export async function getActiveInterests(): Promise<ActiveInterest[]> {
   return interestsCache.get("active", async () => {
     const ids = getAppwriteIds();
-    const result = await getReadTablesDB().listRows({
+    const tables = await getReadTablesDB();
+    const result = await tables.listRows({
       databaseId: ids.databaseId,
       tableId: ids.collections.interests,
       queries: [Query.equal("status", "active"), Query.orderAsc("createdAt"), Query.limit(500)],
@@ -51,7 +52,8 @@ export async function getActiveInterests(): Promise<ActiveInterest[]> {
 
 export async function getInterestBySlug(slug: string): Promise<InterestLookup | null> {
   const ids = getAppwriteIds();
-  const result = await getReadTablesDB().listRows({
+  const tables = await getReadTablesDB();
+  const result = await tables.listRows({
     databaseId: ids.databaseId,
     tableId: ids.collections.interests,
     queries: [Query.equal("slug", slug), Query.limit(1)],

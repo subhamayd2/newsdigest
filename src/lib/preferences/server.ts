@@ -45,7 +45,8 @@ export async function getPreferencesForUser(userId: string): Promise<UserPrefere
     const ids = getAppwriteIds();
 
     try {
-      const row = await getReadTablesDB().getRow({
+      const tables = await getReadTablesDB();
+      const row = await tables.getRow({
         databaseId: ids.databaseId,
         tableId: ids.collections.preferences,
         rowId: userId,

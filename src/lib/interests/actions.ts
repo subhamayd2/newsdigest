@@ -45,7 +45,8 @@ export async function createOrGetInterest(rawLabel: string): Promise<CreateInter
     }
 
     const ids = getAppwriteIds();
-    const activeCount = await getReadTablesDB().listRows({
+    const readTables = await getReadTablesDB();
+    const activeCount = await readTables.listRows({
       databaseId: ids.databaseId,
       tableId: ids.collections.interests,
       queries: [Query.equal("status", "active"), Query.limit(1)],

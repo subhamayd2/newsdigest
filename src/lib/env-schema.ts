@@ -20,7 +20,7 @@ export const publicEnvSchema = z.object({
 });
 
 export const serverEnvSchema = publicEnvSchema.extend({
-  APPWRITE_API_KEY: z.string().trim().min(1),
+  APPWRITE_API_KEY: optionalNonEmpty,
   APPWRITE_DATABASE_ID: optionalNonEmpty,
   APPWRITE_TOPICS_COLLECTION_ID: optionalNonEmpty,
   APPWRITE_SUBTOPICS_COLLECTION_ID: optionalNonEmpty,

@@ -3,13 +3,22 @@ import { createAppwriteHandlers } from "@appwrite.io/react/handlers/next";
 import { getServerEnv } from "@/lib/env";
 import { authRateLimiter, getClientIp, rateLimitHeaders } from "@/lib/rate-limit";
 
-function handlers() {
+function apiKeyFor(request: Request): string {
+  return (
+    request.headers.get("x-appwrite-key")?.trim() ||
+    getServerEnv().APPWRITE_API_KEY?.trim() ||
+    process.env.APPWRITE_SITE_API_KEY?.trim() ||
+    ""
+  );
+}
+
+function handlers(apiKey: string) {
   const env = getServerEnv();
 
   return createAppwriteHandlers({
     endpoint: env.NEXT_PUBLIC_APPWRITE_ENDPOINT,
     projectId: env.NEXT_PUBLIC_APPWRITE_PROJECT_ID,
-    apiKey: env.APPWRITE_API_KEY,
+    apiKey,
     basePath: "/api/appwrite",
     // The default is secure=true. Relax it only for local HTTP development.
     cookieOptions: { secure: process.env.NODE_ENV === "production" },
@@ -36,7 +45,7 @@ export async function GET(request: Request) {
     return limited;
   }
 
-  return handlers().GET(request);
+  return handlers(apiKeyFor(request)).GET(request);
 }
 
 export async function POST(request: Request) {
@@ -46,5 +55,5 @@ export async function POST(request: Request) {
     return limited;
   }
 
-  return handlers().POST(request);
+  return handlers(apiKeyFor(request)).POST(request);
 }

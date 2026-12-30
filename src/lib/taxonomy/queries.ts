@@ -12,7 +12,7 @@ let taxonomyInFlight: Promise<CatalogTopic[]> | null = null;
 
 async function loadTaxonomy(): Promise<CatalogTopic[]> {
   const ids = getAppwriteIds();
-  const tables = getReadTablesDB();
+  const tables = await getReadTablesDB();
 
   const [topicResult, subtopicResult] = await Promise.all([
     tables.listRows({

@@ -142,7 +142,8 @@ export async function getReadyStoryById(storyId: string): Promise<FeedStory | nu
   let row: unknown;
 
   try {
-    row = await getReadTablesDB().getRow({
+    const tables = await getReadTablesDB();
+    row = await tables.getRow({
       databaseId: ids.databaseId,
       tableId: ids.collections.stories,
       rowId: storyId,
@@ -175,7 +176,7 @@ export async function getReadyStoriesByIds(ids: readonly string[]): Promise<Feed
 
   const taxonomy = await getTaxonomy();
   const { names } = await loadStoryNames(taxonomy);
-  const tables = getReadTablesDB();
+  const tables = await getReadTablesDB();
   const appwriteIds = getAppwriteIds();
   const stories: FeedStory[] = [];
 
@@ -239,7 +240,8 @@ async function fetchStoryStream(options: {
 
   queries.push(Query.limit(options.chunkSize));
 
-  const result = await getReadTablesDB().listRows({
+  const tables = await getReadTablesDB();
+  const result = await tables.listRows({
     databaseId: ids.databaseId,
     tableId: ids.collections.stories,
     queries,

@@ -56,7 +56,8 @@ export async function setBookmark(input: {
     let storyRow: unknown;
 
     try {
-      storyRow = await getReadTablesDB().getRow({
+      const readTables = await getReadTablesDB();
+      storyRow = await readTables.getRow({
         databaseId: ids.databaseId,
         tableId: ids.collections.stories,
         rowId: storyId,
