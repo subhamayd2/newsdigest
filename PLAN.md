@@ -1,6 +1,6 @@
 # News Digest — Phase 1 Plan (Revision 9)
 
-**Status:** Active implementation — M0–M6, M8, and M9 complete (M5 manual device QA pending); M7 next (see [HANDOFF.md](./HANDOFF.md))
+**Status:** Active implementation — M0–M6, M8, and M9 complete; Appwrite Site deployed at https://newsdigest-6b336856.appwrite.network; remaining M7 hardening items next (see [HANDOFF.md](./HANDOFF.md))
 **Date:** 2026-12-29
 
 **Revision 5 changes:** finalized the 15-topic list (Local News replaces Auto & Mobility) and switched ingestion to free sources — Google News RSS, Reddit RSS, and direct publisher RSS/Atom — with per-kind source adapters. OpenRouter remains the v1 LLM provider.
@@ -20,6 +20,8 @@
 **Revision 12 changes:** implemented and deployed **M9** — shared `interests` table, `createOrGetInterest` and preference validation, on-demand interest sources in `ingest-feeds`, three-stream For You merge, onboarding/Settings custom-interest editor, story-chip labels, live verification, and M9 tests.
 
 **Revision 13 changes:** removed the per-user custom-interest cap. The 5-topic limit is only the curated onboarding rule; custom interests have no per-user limit (global active-interest cap 50 and creation rate limits still bound cost).
+
+**Revision 14 changes:** deployed the Next.js app to Appwrite Sites (`newsdigest`) at https://newsdigest-6b336856.appwrite.network; switched server reads/auth handlers to Appwrite Sites ephemeral request keys, set `CLIENT_IP_HEADER=x-appwrite-client-ip`, and completed production smoke tests.
 
 ## 1. Product summary
 
@@ -576,7 +578,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - Share button (Web Share / clipboard fallback); `/story/[id]` with TLDR, key points, generateMetadata, OG image, AI disclosure, 404, and links.
 - **Done when:** a bookmark persists across reloads and appears in `/saved`; removing it works; a shared story link shows correct title/summary/image metadata; signed-out bookmark tap leads through auth and back to the feed.
 
-**M7 — Hardening and deploy**
+**M7 — Hardening and deploy (in progress; Appwrite Sites deployed)**
 - Responsive QA matrix (small phone, large phone, tablet, desktop); accessibility pass (keyboard, labels, contrast, reduced motion, picker semantics); performance pass including personalized-cache checks.
 - Error boundaries and friendly error states; metadata/robots handling for private routes; optional cleanup job and image-storage decision based on M5 findings.
 - Production Appwrite project, both Functions deployed with schedules and secrets, platform hostname for the production domain; deploy Next.js; configure secrets.
@@ -698,4 +700,4 @@ Implementation notes:
 
 ## 17. Next step
 
-M0–M6, M8, and M9 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation, saves/sharing with bookmarks, `/saved`, share fallback, and `/story/[id]` metadata, scale/caching, and user-defined custom interests with shared on-demand sources and a three-stream For You feed. The next milestone is M7 (hardening and deploy). Before or alongside M7: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
+M0–M6, M8, and M9 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation, saves/sharing with bookmarks, `/saved`, share fallback, and `/story/[id]` metadata, scale/caching, and user-defined custom interests with shared on-demand sources and a three-stream For You feed. The app is deployed to Appwrite Sites at https://newsdigest-6b336856.appwrite.network. Remaining M7 hardening items are next. Before or alongside M7: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.

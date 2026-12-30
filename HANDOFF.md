@@ -3,7 +3,7 @@
 **As of:** 2026-12-30
 **Repository:** [github.com/subhamayd2/newsdigest](https://github.com/subhamayd2/newsdigest) — `master` is the local and default branch
 **Appwrite project:** `6b3368560037c4ad31a5` at `https://sgp.cloud.appwrite.io/v1`, database `news_digest`
-**Current state:** M0–M6, M8, and M9 are complete; both backend Functions are deployed; M7 (hardening and deploy) is next
+**Current state:** M0–M6, M8, and M9 are complete; both backend Functions and the Appwrite Site are deployed; M7 remaining hardening/QA items are next
 **Models:** classification `typesafe/jev-1.16` (OpenRouter Decisions API); summaries `google/gemini-2.5-flash-lite` (OpenRouter Chat Completions)
 
 ## 1. What we have done so far
@@ -167,6 +167,15 @@
 - **Known limitations:** in-memory caches and rate-limit buckets are per process (no Redis available; Appwrite Sites may run multiple instances); For You p95 is still ~2.8s at 50 concurrent due to Appwrite session validation; verify whether Appwrite Sites appends/normalizes `X-Forwarded-For` and set `CLIENT_IP_HEADER` if needed.
 - Tests: **76 passing** (cache, cursor, merge, rate-limit, worker-region tests); lint/typecheck/build green.
 
+### Appwrite Sites deployment (2026-12-30)
+
+- Created Appwrite Site `newsdigest` (`News Digest`) with framework `nextjs`, adapter `ssr`, build runtime `node-22`, install `npm install`, build `npm run build`, output `.next`, timeout 30s, Web Analytics **off**.
+- Public URL: **https://newsdigest-6b336856.appwrite.network** (public site rule; active deployment `6b348c6601c8bb01890b`). Appwrite-generated deployment preview domains remain preview-protected.
+- Site scopes for the per-request ephemeral key: `rows.read`, `users.read`, `users.write`, `sessions.write`. Site variables: `NEXT_PUBLIC_APPWRITE_ENDPOINT`, `NEXT_PUBLIC_APPWRITE_PROJECT_ID`, `NEXT_PUBLIC_APP_URL`, `APPWRITE_DATABASE_ID`, table IDs, and `CLIENT_IP_HEADER=x-appwrite-client-ip`; no long-lived `APPWRITE_API_KEY` is stored on the site.
+- App server now uses the `x-appwrite-key` request header (ephemeral site key) for Appwrite reads and auth handlers, falling back to `APPWRITE_API_KEY` locally; `APPWRITE_API_KEY` is optional in env validation. `getReadTablesDB()` is async and creates a per-request client on Sites.
+- Redeploys can be triggered through the Appwrite Console/API from the public GitHub repo (`subhamayd2/newsdigest`, branch `master`); environment-variable changes require a redeploy to take effect.
+- Smoke-tested on the public URL: home 200, `/login` 200, `/signup` 200, `/api/feed?view=top` 200 with rate-limit header, `/story/[id]` 200 with canonical URL on the production domain, invalid sign-in returns expected 401 JSON through the auth handler, `/settings` redirects to `/login?next=%2Fsettings`.
+
 ### M9 — User-defined interests (2026-12-30)
 
 - **Schema:** applied live via `npm run appwrite:setup`: new `interests` table (`slug`, `label`, `query`, `sourceId`, `status`, `createdBy`, `createdAt`, `updatedAt`; unique `slug`, key `status`+`createdAt`; public read + authenticated create, row security with row read-any); `sources.interestSlug`; `stories.interestSlug` + index `status_source_published`; `preferences.customInterestSlugs` string[].
@@ -176,9 +185,10 @@
 - **Verified live (temporary user/rows, cleaned up):** session user created an `interests` row and preference; deployed `ingest-feeds` created `interest-formula-1`, linked the interest, and inserted 8 stories with `interestSlug: formula-1`; a temporary ready story appeared in For You pagination (72 unique, sorted, no duplicates across 4 pages) with `interestName: Formula 1`. All temporary stories, sources, interests, preferences, and account were deleted afterwards; `test@gmail.com` and its preferences were untouched.
 - **Tests:** 83 passing (interest label/slug validation, 3-stream cursor/merge/dedupe, ingestion custom-source creation/deactivation/story tagging); lint, typecheck, function typecheck, and production build green.
 
-### Next milestone: M7 — Hardening and deploy
+### Next milestone: M7 — Hardening and deploy (Appwrite Sites deployed)
 
-- Responsive/accessibility/performance QA; error boundaries; metadata/robots; production Appwrite project + Functions + secrets; production domain/hostname; **deploy Next.js to Appwrite Sites**; set `CLIENT_IP_HEADER` if Appwrite Sites requires a specific trusted IP header; smoke tests; runbook; configure SMTP for password reset.
+- Done: Next.js app deployed to Appwrite Sites at https://newsdigest-6b336856.appwrite.network; ephemeral site key scopes configured; `CLIENT_IP_HEADER=x-appwrite-client-ip` set; production smoke tests passed.
+- Remaining: responsive/accessibility/performance QA matrix; error boundaries; metadata/robots; production custom domain (if wanted); configure SMTP for password reset; document runbook and deployment workflow.
 
 ### Product/data follow-ups
 
@@ -200,5 +210,5 @@
 - Commands: `npm test` (83 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
 - Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
 - Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
-- Optional runtime setting: `CLIENT_IP_HEADER` (defaults to rightmost `X-Forwarded-For`; set `x-real-ip` or `cf-connecting-ip` if Appwrite Sites provides a single trusted header). Deployment target for M7 is Appwrite Sites.
+- Runtime setting on Appwrite Sites: `CLIENT_IP_HEADER=x-appwrite-client-ip` (set on the Site). Locally defaults to rightmost `X-Forwarded-For`.
 - Never commit `.env.local` or secrets; `LLM_API_KEY` lives only in the `process-stories` Function environment. See `README.md`, `PLAN.md`, and `DESIGN_SYSTEM.md` for the full contracts.

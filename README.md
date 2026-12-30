@@ -2,9 +2,9 @@
 
 A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (onboarding: 1–5 of 15; Settings: any number), and saved to Appwrite.
 
-The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M6, M8, and M9 are complete (M5 manual iOS/Android check still recommended); M7 (hardening/deploy) is next.**
+The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M6, M8, and M9 are complete (M5 manual iOS/Android check still recommended); Appwrite Site deployed at https://newsdigest-6b336856.appwrite.network; remaining M7 hardening items are next.**
 
-**Current status (2026-12-30):** `ingest-feeds` (M9 deployment `6b3487252bd8c7a589eb`) and `process-stories` are deployed in Appwrite and enabled hourly. See [HANDOFF.md](./HANDOFF.md) for the latest data snapshot and full state.
+**Current status (2026-12-30):** `ingest-feeds` (M9 deployment `6b3487252bd8c7a589eb`) and `process-stories` are deployed in Appwrite and enabled hourly. The Next.js site is live on Appwrite Sites at **https://newsdigest-6b336856.appwrite.network** (site `newsdigest`, active deployment `6b348c6601c8bb01890b`). See [HANDOFF.md](./HANDOFF.md) for the latest data snapshot and full state.
 
 ## What is in place (M0–M6, M8, M9)
 
@@ -69,7 +69,7 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Client feed at `src/components/feed/` — scroll-snap full-screen cards with background image (gradient fallback), topic/source/relative-time, Fraunces headline, TLDR, key-point list, external link, AI-summary disclosure, story-rail position indicator; infinite scroll via `IntersectionObserver` with dedupe by story ID, loading/error/end/empty states.
   - Signed-in header with For you / Top switch backed by the URL (`/?view=top`), Settings and Saved shortcuts, account menu; signed-out visitors get Top Stories plus sign-in/sign-up actions. Desktop centered 480px column with ↑/↓ and j/k keyboard navigation, reduced-motion support, 360×640 card fit.
 
-Not built yet (see the plan): production hardening (M7, next).
+Remaining M7 hardening after Appwrite Sites deployment: responsive/accessibility QA, error/robots metadata review, custom domain, SMTP/password-reset email, and runbook.
 
 Auth and preferences notes: password-reset and other Appwrite emails require an email/SMTP provider configured in the Appwrite project. The server API key needs database read scopes plus `users.read`, `users.write`, and `sessions.write` for SSR auth; preference writes use the reader's session and the `preferences` owner row permissions, not a server write key. Session-reading routes export `instant = false` because Next.js Cache Components is enabled and auth is request-time.
 
@@ -109,10 +109,10 @@ All routes read the Appwrite project config (and the root layout reads the sessi
 
 ### Appwrite keys
 
-| Variable                 | Used by                               | Notes                                                                                                                                                                                                                                              |
-| ------------------------ | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `APPWRITE_SETUP_API_KEY` | Setup, seed, and local ingest scripts | Local-only key with permission to manage the database, tables, columns, and indexes, plus rows read/write for taxonomy/source/story seeding and `npm run ingest:feeds`. Never deploy it or expose it to the browser.                               |
-| `APPWRITE_API_KEY`       | Next.js server                        | Server-only key used for public content reads and Appwrite SSR auth handlers. Scopes: `databases.read`, `tables.read`, `columns.read`, `indexes.read`, `rows.read`, `users.read`, `users.write`, `sessions.write`. Never expose it to the browser. |
+| Variable                 | Used by                                | Notes                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------ | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `APPWRITE_SETUP_API_KEY` | Setup, seed, and local ingest scripts  | Local-only key with permission to manage the database, tables, columns, and indexes, plus rows read/write for taxonomy/source/story seeding and `npm run ingest:feeds`. Never deploy it or expose it to the browser.                                                                                                                                                   |
+| `APPWRITE_API_KEY`       | Next.js server (local/non-Sites hosts) | Server-only fallback key for reads and SSR auth handlers. Scopes: `databases.read`, `tables.read`, `columns.read`, `indexes.read`, `rows.read`, `users.read`, `users.write`, `sessions.write`. On Appwrite Sites the app uses the per-request ephemeral `x-appwrite-key` header instead, so this key does not need to be stored there. Never expose it to the browser. |
 
 The deployed `ingest-feeds` and `process-stories` Functions use their own runtime keys with only `rows.read` and `rows.write`. The OpenRouter key exists only as `LLM_API_KEY` in the `process-stories` Function environment. No Function key or LLM key belongs in `.env.local`.
 
