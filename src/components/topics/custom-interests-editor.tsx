@@ -82,8 +82,7 @@ export function CustomInterestsEditor({
           Your own interests
         </h2>
         <p className="mt-1 max-w-[46ch] text-[0.8125rem] leading-relaxed text-muted-foreground">
-          Add anything you want to follow. These are extra and don&apos;t count toward your 1–5
-          desks.
+          Add anything you want to follow.
         </p>
       </div>
 
