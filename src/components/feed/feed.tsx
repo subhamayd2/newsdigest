@@ -176,6 +176,7 @@ export function Feed({
     lastY: number;
     lastTime: number;
     velocity: number;
+    pull: number;
     active: boolean;
   } | null>(null);
 
@@ -239,6 +240,32 @@ export function Feed({
     });
   }, []);
 
+  const refreshFeed = useCallback(async () => {
+    setRefreshState("refreshing");
+
+    try {
+      const params = new URLSearchParams({ view, limit: String(FEED_PAGE_SIZE) });
+      const response = await fetch(`/api/feed?${params.toString()}`, { cache: "no-store" });
+
+      if (!response.ok) {
+        throw new Error(`Feed request failed with ${response.status}`);
+      }
+
+      const page = (await response.json()) as FeedPage;
+
+      setStories(page.stories);
+      setNextCursor(page.nextCursor);
+      setStatus("idle");
+      onPageRefreshed?.(page);
+      scrollRef.current?.scrollTo({ top: 0 });
+      setRefreshState("done");
+      window.setTimeout(() => setRefreshState("idle"), 1200);
+    } catch {
+      setRefreshState("error");
+      window.setTimeout(() => setRefreshState("idle"), 2000);
+    }
+  }, [onPageRefreshed, view]);
+
   function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.pointerType !== "mouse" || event.button !== 0) {
       return;
@@ -271,6 +298,7 @@ export function Feed({
       lastY: event.clientY,
       lastTime: now,
       velocity: 0,
+      pull: 0,
       active: false,
     };
 
@@ -309,7 +337,20 @@ export function Feed({
     drag.velocity = (event.clientY - drag.lastY) / elapsed;
     drag.lastY = event.clientY;
     drag.lastTime = now;
-    scroller.scrollTop = drag.startScrollTop - deltaY;
+
+    const pulling =
+      drag.startScrollTop <= 0 && deltaY > 0 && scroller.scrollTop <= 0 && refreshState === "idle";
+
+    if (pulling) {
+      drag.pull = Math.min(PULL_MAX, deltaY * 0.5);
+      setPull(drag.pull);
+    } else {
+      if (drag.pull > 0) {
+        drag.pull = 0;
+        setPull(0);
+      }
+      scroller.scrollTop = drag.startScrollTop - deltaY;
+    }
   }
 
   function finishDrag(event: ReactPointerEvent<HTMLDivElement>, cancelled: boolean) {
@@ -336,6 +377,17 @@ export function Feed({
 
     setDragging(false);
     scroller.style.userSelect = "";
+
+    const pulledDistance = drag.pull;
+    setPull(0);
+
+    if (!cancelled && pulledDistance >= PULL_THRESHOLD) {
+      restoreSnapRef.current?.();
+      scroller.style.scrollSnapType = "";
+      scroller.scrollTop = 0;
+      void refreshFeed();
+      return;
+    }
 
     const cardHeight = scroller.clientHeight || 1;
     const lastIndex = Math.max(
@@ -419,32 +471,6 @@ export function Feed({
 
     rafId = window.requestAnimationFrame(step);
   }
-
-  const refreshFeed = useCallback(async () => {
-    setRefreshState("refreshing");
-
-    try {
-      const params = new URLSearchParams({ view, limit: String(FEED_PAGE_SIZE) });
-      const response = await fetch(`/api/feed?${params.toString()}`, { cache: "no-store" });
-
-      if (!response.ok) {
-        throw new Error(`Feed request failed with ${response.status}`);
-      }
-
-      const page = (await response.json()) as FeedPage;
-
-      setStories(page.stories);
-      setNextCursor(page.nextCursor);
-      setStatus("idle");
-      onPageRefreshed?.(page);
-      scrollRef.current?.scrollTo({ top: 0 });
-      setRefreshState("done");
-      window.setTimeout(() => setRefreshState("idle"), 1200);
-    } catch {
-      setRefreshState("error");
-      window.setTimeout(() => setRefreshState("idle"), 2000);
-    }
-  }, [onPageRefreshed, view]);
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
