@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  MAX_CUSTOM_INTERESTS,
   normalizeInterestSlugList,
   slugifyInterestLabel,
   validateInterestLabel,
@@ -38,7 +37,7 @@ test("rejects invalid, unsafe, and linked interest labels", () => {
   assert.equal(validateInterestLabel("   ").ok, false);
 });
 
-test("normalizes, dedupes, and caps custom interest slug lists", () => {
+test("normalizes and dedupes custom interest slug lists without a per-user cap", () => {
   assert.deepEqual(normalizeInterestSlugList(["formula-1", "ai-policy", "formula-1"]), {
     ok: true,
     slugs: ["formula-1", "ai-policy"],
@@ -47,9 +46,8 @@ test("normalizes, dedupes, and caps custom interest slug lists", () => {
   assert.equal(normalizeInterestSlugList(["UPPER"]).ok, false);
   assert.equal(normalizeInterestSlugList(["bad slug"]).ok, false);
 
-  const tooMany = Array.from(
-    { length: MAX_CUSTOM_INTERESTS + 1 },
-    (_, index) => `interest-${index}`,
-  );
-  assert.equal(normalizeInterestSlugList(tooMany).ok, false);
+  const many = Array.from({ length: 12 }, (_, index) => `interest-${index}`);
+  const normalized = normalizeInterestSlugList([...many, ...many]);
+  assert.ok(normalized.ok);
+  assert.equal(normalized.slugs.length, 12);
 });

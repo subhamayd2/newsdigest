@@ -1,4 +1,3 @@
-export const MAX_CUSTOM_INTERESTS = 5;
 export const GLOBAL_ACTIVE_INTEREST_CAP = 50;
 
 export const INTEREST_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{1,59}$/;
@@ -97,10 +96,6 @@ export function normalizeInterestSlugList(input: unknown): NormalizedInterestSlu
       seen.add(slug);
       slugs.push(slug);
     }
-  }
-
-  if (slugs.length > MAX_CUSTOM_INTERESTS) {
-    return { ok: false, error: `Choose up to ${MAX_CUSTOM_INTERESTS} personal interests.` };
   }
 
   return { ok: true, slugs };

@@ -5,7 +5,6 @@ import { useState, useTransition } from "react";
 
 import { Button } from "@/components/ui/button";
 import { createOrGetInterest } from "@/lib/interests/actions";
-import { MAX_CUSTOM_INTERESTS } from "@/lib/interests/validation";
 import { cn } from "@/lib/utils";
 
 export type InterestOption = {
@@ -26,11 +25,10 @@ export function CustomInterestsEditor({
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
-  const atLimit = selected.length >= MAX_CUSTOM_INTERESTS;
   const selectedSlugs = new Set(selected.map((interest) => interest.slug));
   const query = input.trim().toLowerCase();
   const suggestions =
-    query.length >= 2 && !atLimit
+    query.length >= 2
       ? known
           .filter(
             (interest) =>
@@ -45,11 +43,6 @@ export function CustomInterestsEditor({
     const trimmed = label.trim();
 
     if (!trimmed || isPending) {
-      return;
-    }
-
-    if (atLimit) {
-      setError(`Choose up to ${MAX_CUSTOM_INTERESTS} personal interests.`);
       return;
     }
 
@@ -84,19 +77,14 @@ export function CustomInterestsEditor({
 
   return (
     <section className="mt-8 rounded-2xl border border-border bg-card p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[0.9375rem] leading-6 font-medium text-foreground">
-            Your own interests
-          </h2>
-          <p className="mt-1 max-w-[46ch] text-[0.8125rem] leading-relaxed text-muted-foreground">
-            Add anything you want to follow. These are extra and don&apos;t count toward your 1–5
-            desks.
-          </p>
-        </div>
-        <span className="shrink-0 text-xs font-medium text-muted-foreground">
-          {selected.length} of {MAX_CUSTOM_INTERESTS}
-        </span>
+      <div>
+        <h2 className="text-[0.9375rem] leading-6 font-medium text-foreground">
+          Your own interests
+        </h2>
+        <p className="mt-1 max-w-[46ch] text-[0.8125rem] leading-relaxed text-muted-foreground">
+          Add anything you want to follow. These are extra and don&apos;t count toward your 1–5
+          desks.
+        </p>
       </div>
 
       {selected.length > 0 ? (
@@ -131,7 +119,7 @@ export function CustomInterestsEditor({
           maxLength={60}
           placeholder="e.g. Formula 1, Kolkata Metro"
           value={input}
-          disabled={isPending || atLimit}
+          disabled={isPending}
           onChange={(event) => {
             setInput(event.target.value);
             if (error) {
@@ -151,16 +139,14 @@ export function CustomInterestsEditor({
           type="button"
           variant="outline"
           className="h-11 rounded-lg px-4"
-          disabled={isPending || input.trim().length < 2 || atLimit}
+          disabled={isPending || input.trim().length < 2}
           onClick={() => addInterest(input)}
         >
           {isPending ? "Adding…" : "Add interest"}
         </Button>
       </div>
       <p id="custom-interest-help" className="mt-2 text-xs leading-relaxed text-muted-foreground">
-        {atLimit
-          ? "Remove one to add another."
-          : "Letters, numbers, and simple punctuation. Up to 5 personal interests."}
+        Letters, numbers, and simple punctuation.
       </p>
 
       {suggestions.length > 0 ? (
