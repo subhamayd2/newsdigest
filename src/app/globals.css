@@ -145,19 +145,19 @@
   }
 
   .story-reveal[data-stagger="1"] {
-    --stagger: 0.14;
+    --stagger: 0.08;
   }
 
   .story-reveal[data-stagger="2"] {
-    --stagger: 0.28;
+    --stagger: 0.16;
   }
 
   .story-reveal[data-stagger="3"] {
-    --stagger: 0.42;
+    --stagger: 0.24;
   }
 
   .story-reveal[data-stagger="4"] {
-    --stagger: 0.56;
+    --stagger: 0.32;
   }
 
   @media (prefers-reduced-motion: reduce) {

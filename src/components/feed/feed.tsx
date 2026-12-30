@@ -540,7 +540,7 @@ export function Feed({
       const maxScroll = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
       const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
       const fractional = active - Math.floor(active);
-      const parallax = reduceMotion ? 0 : Math.sin(Math.PI * fractional) * 0.28;
+      const parallax = reduceMotion ? 0 : Math.sin(Math.PI * fractional) * 0.2;
 
       setShowBackToTop(scrollTop > Math.max(80, cardHeight * 0.35));
       setActiveIndex(Math.round(active));
@@ -560,7 +560,7 @@ export function Feed({
           continue;
         }
 
-        const reveal = Math.max(0, Math.min(1, 1 - Math.abs(index - active) / 0.55));
+        const reveal = Math.max(0, Math.min(1, 1 - Math.abs(index - active) / 0.85));
         card.style.setProperty("--reveal", reveal.toFixed(3));
       }
 
