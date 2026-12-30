@@ -142,7 +142,7 @@ export function StoryCard({
     <article
       aria-label={story.title}
       data-story-card
-      className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden rounded-[22px] bg-card text-foreground shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
+      className="relative flex h-dvh snap-start snap-always flex-col justify-end deck-card overflow-hidden bg-card text-foreground shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
     >
       <StoryBackground story={story} priority={priority} />
       <div

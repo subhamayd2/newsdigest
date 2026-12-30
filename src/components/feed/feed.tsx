@@ -509,12 +509,14 @@ export function Feed({
         }
 
         const distance = Math.min(1, Math.abs(index - active));
-        const scale = 1 - distance * 0.05;
-        const dim = distance * 0.2;
+        const scale = 1 - distance * 0.09;
+        const dim = distance * 0.3;
+        const radius = distance * 24;
         const reveal = Math.max(0, Math.min(1, 1 - distance / 0.85));
 
         card.style.transform = `scale(${scale.toFixed(4)})`;
         card.style.setProperty("--dim", dim.toFixed(3));
+        card.style.setProperty("--radius", `${radius.toFixed(1)}px`);
         card.style.setProperty("--reveal", reveal.toFixed(3));
         card.style.zIndex = index === activeCardIndex ? "2" : "1";
       }

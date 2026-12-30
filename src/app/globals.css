@@ -133,6 +133,10 @@
 }
 
 @layer components {
+  .deck-card {
+    border-radius: var(--radius, 0px);
+  }
+
   .deck-dim {
     opacity: var(--dim, 0);
   }
