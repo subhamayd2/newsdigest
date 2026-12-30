@@ -43,7 +43,7 @@ yarn-error.log*
 next-env.d.ts
 
 # local agent state
-.dsh/
+.opencode/
 
 # generated Function bundles
 /functions/*/dist/

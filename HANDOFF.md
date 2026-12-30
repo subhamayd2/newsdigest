@@ -68,7 +68,7 @@
 
 - Initialized Git in the project and added `origin https://github.com/subhamayd2/newsdigest.git`; default branch is `master`.
 - Initial commit: `1ec21dd` — `feat: initial News Digest app through M4 (auth, onboarding, ingestion, LLM processing)`. This handoff and the latest README/PLAN updates are in the follow-up commit.
-- `.env.local`, `.dsh/` local agent state, `node_modules`, generated Function bundles, and other build artifacts are ignored. Only placeholder values exist in the committed `.env.example`.
+- `.env.local`, `.opencode/` local agent state, `node_modules`, generated Function bundles, and other build artifacts are ignored. Only placeholder values exist in the committed `.env.example`.
 - Dev server was run on port **3100** because port 3000 was occupied in this environment:
   `npm run dev -- --port 3100`.
 
