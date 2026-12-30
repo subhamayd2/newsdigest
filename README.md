@@ -2,11 +2,11 @@
 
 A mobile-first, reels-style news digest: one story per screen, summarized into a short TLDR and key points by an LLM chain, personalized to the topics a user chooses (onboarding: 1–5 of 15; Settings: any number), and saved to Appwrite.
 
-The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M5 are complete (M5 manual iOS/Android check still recommended); M6 (saves and sharing) is next, followed by M7 (hardening/deploy) and M8 (scale & caching).**
+The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract is in [DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md); the working handoff is in [HANDOFF.md](./HANDOFF.md). **M0–M6 are complete (M5 manual iOS/Android check still recommended); M7 (hardening/deploy) is next, followed by M8 (scale & caching).**
 
 **Current status (2026-12-29 17:23 UTC):** `ingest-feeds` and `process-stories` are deployed in Appwrite and enabled hourly. Data snapshot: **809 stories — 71 ready (20 fixture + 51 LLM-processed), 626 pending, 112 failed**; 110 of the failures are unresolved Google News links blocked by `robots.txt` (no LLM call was made). Counts move hourly; see [HANDOFF.md](./HANDOFF.md) for the full state.
 
-## What is in place (M0–M5)
+## What is in place (M0–M6)
 
 - Next.js 16 (App Router, TypeScript), Tailwind CSS v4, and shadcn/ui (Base UI, dark-first theme).
 - Editorial design system (warm ink and newsprint paper, a scarce ember accent, Fraunces display type, Geist UI type) applied across auth and the app shell.
@@ -23,7 +23,10 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - A Server Action validates the selection against the active taxonomy and saves it to the reader's owner-scoped `preferences` row using the Appwrite session client.
   - Signed-in readers who have not completed onboarding are redirected to `/onboarding` from `/`, `/settings`, and `/saved`.
 - Settings at `/settings`: the same picker preloaded with saved choices (no 5-topic cap after onboarding), a Local News region picker (device location via browser geolocation + reverse geocode, or city search/autocomplete via Open-Meteo restricted to India; All India default), plus account details and sign out. Unknown cities get a region-tagged Google News source created on demand by `ingest-feeds` from stored preferences; For You filters Local News stories by the reader's region.
-- `/saved` remains a protected placeholder for the bookmarks milestone (M6).
+- Saves and sharing (M6):
+  - Feed card action rail with optimistic bookmark toggle (ember active state, toast, idempotent ready-story-validated Server Action, owner-scoped bookmark rows) and share button (Web Share API with clipboard fallback + toast). Signed-out bookmark taps open a sign-in prompt, remember the pending bookmark, and auto-save it after sign-in/onboarding.
+  - `/saved` — protected saved-stories list (newest saved first, orphan-safe join), remove with optimistic UI, and empty state.
+  - `/story/[id]` — public shareable story page with paper digest card, image, TLDR, key points, source/date, AI-summary disclosure, "Read original"/"Open in feed" links, canonical + Open Graph/Twitter metadata, and 404 for unknown or non-ready IDs.
 - Preference selection rules (onboarding 1–5 cap, Settings full-catalog cap, topic/subtopic canonicalization, inactive ID rejection) have unit coverage via `npm test`.
 - Feed ingestion:
   - `npm run seed:sources` seeds 47 free sources: 15 Google News topic/query feeds, 2 Hacker News Algolia queries, and 30 RSS feeds spanning general news, India/local, business, personal finance, health, science, climate, sports, entertainment, education, lifestyle, and technology. Each is mapped to a valid default subtopic.
@@ -56,7 +59,7 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Client feed at `src/components/feed/` — scroll-snap full-screen cards with background image (gradient fallback), topic/source/relative-time, Fraunces headline, TLDR, key-point list, external link, AI-summary disclosure, story-rail position indicator; infinite scroll via `IntersectionObserver` with dedupe by story ID, loading/error/end/empty states.
   - Signed-in header with For you / Top switch backed by the URL (`/?view=top`), Settings and Saved shortcuts, account menu; signed-out visitors get Top Stories plus sign-in/sign-up actions. Desktop centered 480px column with ↑/↓ and j/k keyboard navigation, reduced-motion support, 360×640 card fit.
 
-Not built yet (next milestones, see the plan): bookmarks/saving and sharing (M6), production hardening (M7), scale & caching (M8 — taxonomy/Top Stories caching, rate limiting, prefetch reduction, CDN-cached Top feed, optimized For You queries/indexing).
+Not built yet (next milestones, see the plan): production hardening (M7), scale & caching (M8 — taxonomy/Top Stories caching, rate limiting, prefetch reduction, CDN-cached Top feed, optimized For You queries/indexing).
 
 Auth and preferences notes: password-reset and other Appwrite emails require an email/SMTP provider configured in the Appwrite project. The server API key needs database read scopes plus `users.read`, `users.write`, and `sessions.write` for SSR auth; preference writes use the reader's session and the `preferences` owner row permissions, not a server write key. Session-reading routes export `instant = false` because Next.js Cache Components is enabled and auth is request-time.
 
@@ -189,7 +192,7 @@ After the first natural batch exposed two topic-level misclassifications (a Nige
 ## Project layout
 
 ```
-src/app/                       App Router: landing, auth, onboarding, settings, saved placeholder, auth handler
+src/app/                       App Router: feed, auth, onboarding, settings, saved list, story page, auth handler
 src/components/auth/           Auth shell and sign-in/sign-up/forgot/reset forms
 src/components/layout/         Header, brand, account menu, sign-out button, coming-soon page
 src/components/topics/         Topic picker used by onboarding and settings
@@ -197,9 +200,12 @@ src/components/ui/             shadcn-generated components
 src/components/providers.tsx   Appwrite SSR provider (session cookie + TanStack Query)
 src/lib/appwrite/              Server/read clients, auth server helpers, public config, IDs
 src/lib/auth/                  Safe redirect and auth error mapping helpers
-src/lib/preferences/           Selection rules, server guards, save action, unit tests
-src/lib/stories/               Feed query, preference expansion, query params, DTO types, tests
-src/components/feed/           Feed client, story card, overlay header
+src/lib/preferences/           Selection rules, Local News regions, server guards, save actions, unit tests
+src/lib/bookmarks/             Bookmark action/queries, ready-story join, helpers + tests
+src/lib/share/                 Story share URLs, Web Share/clipboard fallback + tests
+src/lib/stories/               Feed query, preference expansion, query params, DTO types, story lookup, tests
+src/components/feed/           Feed client, story card action rail, overlay header
+src/components/saved/          Saved stories list with remove/empty state
 src/app/api/feed/route.ts      Cursor-paginated feed API
 src/lib/taxonomy/              Active taxonomy query
 src/proxy.ts                   Auth guard for /onboarding, /settings, and /saved

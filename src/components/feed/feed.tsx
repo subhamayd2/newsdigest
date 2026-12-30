@@ -146,11 +146,17 @@ export function Feed({
   view,
   onPageRefreshed,
   onViewChange,
+  bookmarkedIds,
+  onToggleBookmark,
+  onShare,
 }: {
   initialPage: FeedPage;
   view: FeedView;
   onPageRefreshed?: (page: FeedPage) => void;
   onViewChange?: (view: FeedView) => void;
+  bookmarkedIds?: ReadonlySet<string>;
+  onToggleBookmark?: (story: FeedStory) => void;
+  onShare?: (story: FeedStory) => void;
 }) {
   const [stories, setStories] = useState<FeedStory[]>(initialPage.stories);
   const [nextCursor, setNextCursor] = useState<string | null>(initialPage.nextCursor);
@@ -681,6 +687,9 @@ export function Feed({
               index={index}
               total={stories.length}
               priority={index === 0}
+              bookmarked={Boolean(bookmarkedIds?.has(story.id))}
+              onToggleBookmark={() => onToggleBookmark?.(story)}
+              onShare={() => onShare?.(story)}
             />
           ))
         )}

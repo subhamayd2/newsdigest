@@ -3,6 +3,7 @@
 import { AppwriteProvider } from "@appwrite.io/react";
 import type { ReactNode } from "react";
 
+import { Toaster } from "@/components/ui/sonner";
 import { getAppwritePublicConfig } from "@/lib/appwrite/config";
 
 export function Providers({ session, children }: { session?: string | null; children: ReactNode }) {
@@ -15,6 +16,7 @@ export function Providers({ session, children }: { session?: string | null; chil
       ssr={{ session: session ?? null, basePath: "/api/appwrite" }}
     >
       {children}
+      <Toaster position="top-center" />
     </AppwriteProvider>
   );
 }

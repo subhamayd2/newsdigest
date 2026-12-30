@@ -1,9 +1,11 @@
 "use client";
 
+import { Bookmark, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { StoryRail } from "@/components/digest/story-rail";
 import type { FeedStory } from "@/lib/stories/types";
+import { cn } from "@/lib/utils";
 
 function formatShortDate(iso: string): string {
   const published = Date.parse(iso);
@@ -64,7 +66,7 @@ function formatAbsolute(iso: string): string {
   }).format(new Date(published));
 }
 
-function RelativeTime({ iso }: { iso: string }) {
+export function RelativeTime({ iso }: { iso: string }) {
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -115,16 +117,25 @@ function StoryBackground({ story, priority }: { story: FeedStory; priority: bool
   );
 }
 
+const actionButtonClassName =
+  "inline-flex size-11 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/80 transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px";
+
 export function StoryCard({
   story,
   index,
   total,
   priority,
+  bookmarked,
+  onToggleBookmark,
+  onShare,
 }: {
   story: FeedStory;
   index: number;
   total: number;
   priority: boolean;
+  bookmarked: boolean;
+  onToggleBookmark: () => void;
+  onShare: () => void;
 }) {
   const chip = story.subtopicName || story.topicName;
 
@@ -149,6 +160,29 @@ export function StoryCard({
         active={index}
         className="absolute top-1/2 left-3 z-10 h-24 -translate-y-1/2"
       />
+
+      <div className="absolute top-1/2 right-3 z-20 flex -translate-y-1/2 flex-col gap-2">
+        <button
+          type="button"
+          aria-pressed={bookmarked}
+          aria-label={bookmarked ? "Remove from saved" : "Save story"}
+          onClick={onToggleBookmark}
+          className={cn(
+            actionButtonClassName,
+            bookmarked && "border-ember/40 text-ember hover:text-ember",
+          )}
+        >
+          <Bookmark aria-hidden="true" className={cn("size-5", bookmarked && "fill-current")} />
+        </button>
+        <button
+          type="button"
+          aria-label="Share story"
+          onClick={onShare}
+          className={actionButtonClassName}
+        >
+          <Share2 aria-hidden="true" className="size-5" />
+        </button>
+      </div>
 
       <div className="relative z-10 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24 [@media(max-height:700px)]:pb-[max(1rem,env(safe-area-inset-bottom))]">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-foreground/65">

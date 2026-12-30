@@ -29,6 +29,19 @@ type TaxonomyNames = {
   subtopicNames: Map<string, string>;
 };
 
+function buildTaxonomyNames(taxonomy: Awaited<ReturnType<typeof getTaxonomy>>): TaxonomyNames {
+  const topicNames = new Map(taxonomy.map((topic) => [topic.id, topic.name]));
+  const subtopicNames = new Map<string, string>();
+
+  for (const topic of taxonomy) {
+    for (const subtopic of topic.subtopics) {
+      subtopicNames.set(subtopic.id, subtopic.name);
+    }
+  }
+
+  return { topicNames, subtopicNames };
+}
+
 function clampLimit(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) {
     return FEED_PAGE_SIZE;
@@ -91,17 +104,79 @@ function mapStoryRow(row: Record<string, unknown>, names: TaxonomyNames): FeedSt
   };
 }
 
+export async function getReadyStoryById(storyId: string): Promise<FeedStory | null> {
+  if (!/^[A-Za-z0-9._-]{1,36}$/.test(storyId)) {
+    return null;
+  }
+
+  const ids = getAppwriteIds();
+  let row: unknown;
+
+  try {
+    row = await getReadTablesDB().getRow({
+      databaseId: ids.databaseId,
+      tableId: ids.collections.stories,
+      rowId: storyId,
+    });
+  } catch (error) {
+    if (typeof error === "object" && error !== null && "code" in error && error.code === 404) {
+      return null;
+    }
+
+    throw error;
+  }
+
+  const record = row as unknown as Record<string, unknown>;
+
+  if (record.status !== "ready") {
+    return null;
+  }
+
+  const taxonomy = await getTaxonomy();
+  return mapStoryRow(record, buildTaxonomyNames(taxonomy));
+}
+
+export async function getReadyStoriesByIds(ids: readonly string[]): Promise<FeedStory[]> {
+  const uniqueIds = [...new Set(ids.filter((id) => /^[A-Za-z0-9._-]{1,36}$/.test(id)))];
+
+  if (uniqueIds.length === 0) {
+    return [];
+  }
+
+  const taxonomy = await getTaxonomy();
+  const names = buildTaxonomyNames(taxonomy);
+  const tables = getReadTablesDB();
+  const appwriteIds = getAppwriteIds();
+  const stories: FeedStory[] = [];
+
+  for (let index = 0; index < uniqueIds.length; index += 20) {
+    const chunk = uniqueIds.slice(index, index + 20);
+    const result = await tables.listRows({
+      databaseId: appwriteIds.databaseId,
+      tableId: appwriteIds.collections.stories,
+      queries: [
+        Query.equal("status", "ready"),
+        Query.equal("$id", chunk),
+        Query.limit(chunk.length),
+      ],
+    });
+
+    for (const row of result.rows) {
+      const story = mapStoryRow(row as unknown as Record<string, unknown>, names);
+
+      if (story) {
+        stories.push(story);
+      }
+    }
+  }
+
+  return stories;
+}
+
 export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
   const limit = clampLimit(input.limit);
   const taxonomy = await getTaxonomy();
-  const topicNames = new Map(taxonomy.map((topic) => [topic.id, topic.name]));
-  const subtopicNames = new Map<string, string>();
-
-  for (const topic of taxonomy) {
-    for (const subtopic of topic.subtopics) {
-      subtopicNames.set(subtopic.id, subtopic.name);
-    }
-  }
+  const names = buildTaxonomyNames(taxonomy);
 
   let followedSubtopicIds: string[] | null = null;
   let localNewsSubtopicIds = new Set<string>();
@@ -135,7 +210,6 @@ export async function getFeedPage(input: FeedQueryInput): Promise<FeedPage> {
 
   const ids = getAppwriteIds();
   const tables = getReadTablesDB();
-  const names: TaxonomyNames = { topicNames, subtopicNames };
   const chunkSize = input.view === "for-you" ? 100 : limit + 1;
   const maxScanIterations = input.view === "for-you" ? 10 : 1;
   const collected: { story: FeedStory; rowId: string }[] = [];

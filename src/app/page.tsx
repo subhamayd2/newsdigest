@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { FeedExperience } from "@/components/feed/feed-experience";
 import { getCurrentUser } from "@/lib/appwrite/auth-server";
+import { getBookmarkedStoryIdsForUser } from "@/lib/bookmarks/queries";
 import { getPreferencesForUser } from "@/lib/preferences/server";
 import { getFeedPage } from "@/lib/stories/queries";
 import { FEED_PAGE_SIZE, type FeedView } from "@/lib/stories/types";
@@ -19,6 +20,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   let topicIds: string[] = [];
   let subtopicIds: string[] = [];
   let localRegion: string | null = null;
+  let initialBookmarkedIds: string[] = [];
 
   if (user) {
     const preferences = await getPreferencesForUser(user.$id);
@@ -31,6 +33,7 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     topicIds = preferences.topicIds;
     subtopicIds = preferences.subtopicIds;
     localRegion = preferences.localRegion;
+    initialBookmarkedIds = await getBookmarkedStoryIdsForUser(user.$id);
   }
 
   const initialPage = await getFeedPage({
@@ -41,5 +44,12 @@ export default async function Home({ searchParams }: PageProps<"/">) {
     limit: FEED_PAGE_SIZE,
   });
 
-  return <FeedExperience signedIn={Boolean(user)} initialView={view} initialPage={initialPage} />;
+  return (
+    <FeedExperience
+      signedIn={Boolean(user)}
+      initialView={view}
+      initialPage={initialPage}
+      initialBookmarkedIds={initialBookmarkedIds}
+    />
+  );
 }

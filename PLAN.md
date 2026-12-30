@@ -1,6 +1,6 @@
 # News Digest — Phase 1 Plan (Revision 9)
 
-**Status:** Active implementation — M0–M5 complete (M5 manual device QA pending); M6 next; M8 (scale & caching) added (see [HANDOFF.md](./HANDOFF.md))
+**Status:** Active implementation — M0–M6 complete (M5 manual device QA pending); M7 next; M8 (scale & caching) added (see [HANDOFF.md](./HANDOFF.md))
 **Date:** 2026-12-29
 
 **Revision 5 changes:** finalized the 15-topic list (Local News replaces Auto & Mobility) and switched ingestion to free sources — Google News RSS, Reddit RSS, and direct publisher RSS/Atom — with per-kind source adapters. OpenRouter remains the v1 LLM provider.
@@ -488,8 +488,8 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 | M3 Ingestion | Done | M | Sources seeded; `ingest-feeds` creates deduplicated pending candidates; seed stories for UI |
 | M4 LLM chain | Done | L | OpenRouter-backed `process-stories` worker with Jev classification, Gemini summaries, validation, retries, fallbacks; tests and evaluation |
 | M5 Reels feed | Done (device QA pending) | L | For You / Top Stories feed with SSR + cursor paging, snap cards with TLDR + bullets, states, desktop/keyboard behavior |
-| M6 Saves & sharing | Next | S–M | Bookmarks, saved page, share, story page with metadata |
-| M7 Hardening & deploy | Pending | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
+| M6 Saves & sharing | Done | S–M | Bookmarks, saved page, share, story page with metadata |
+| M7 Hardening & deploy | Next | M | QA/a11y/perf pass, production Functions and secrets, deployment, runbook |
 | M8 Scale & caching | Pending | M | Taxonomy/Top Stories caching, rate limiting, prefetch reduction, CDN-cached Top feed, optimized For You queries/indexing |
 
 **M0 — Foundations (done)**
@@ -536,7 +536,7 @@ Relative effort for one developer. After M0, M1/M2 and M3 can proceed in paralle
 - Desktop centered layout, keyboard navigation, reduced-motion support, hydration-safe relative time.
 - **Done when:** a signed-in user sees only stories matching the selected topics (all subtopics for whole-topic follows, narrowed subtopics for specific follows) while a visitor sees all ready stories; infinite scroll works in both modes and never duplicates; cards fit one viewport on a 360×640 screen and snap correctly on mobile; For You/Top switching and post-save reload work; lint/typecheck/build pass; manual check on iOS Safari and Android Chrome.
 
-**M6 — Saves and sharing**
+**M6 — Saves and sharing (done)**
 - Bookmark Server Action with optimistic UI, idempotent create, story-ready validation, and sign-in prompt when logged out.
 - `/saved` page with remove and empty state; orphan-safe join.
 - Share button (Web Share / clipboard fallback); `/story/[id]` with TLDR, key points, generateMetadata, OG image, AI disclosure, 404, and links.
@@ -571,11 +571,11 @@ Query/indexing fixes:
 - **Deployed:** both `ingest-feeds` and `process-stories` are enabled hourly in Appwrite. `process-stories` uses Jev 1.16 for classification, Gemini 2.5 Flash Lite for summaries, batch size 80, concurrency 3, and a 150-second run budget inside the 300-second Function timeout.
 - **Data snapshot (17:23 UTC):** 809 stories — 71 ready (20 fixtures + 51 LLM-processed), 626 pending, 112 failed. The ready set covers 44 RSS, 7 Hacker News Algolia, and the 20 fixtures. Pending: 493 RSS, 117 Google News, 16 Hacker News. Failed: 110 `robots_disallowed`, 1 `invalid_output`, 1 `article_unavailable`.
 - **Validation:** the six-model summary comparison is in README; Jev 1.16 classification validation published 19/19 stories (15 direct choices, 4 source-default fallbacks).
-- **Open follow-ups:** Google News link resolution, per-reader Local News region (device location/city autocomplete with generic on-demand city sources), classification confidence storage, and batch size 80 are deployed; keep the hourly backlog and Function runtime under review; manual iOS/Android feed QA remains; M5 (reels feed) is complete; M6 (saves and sharing) is next, followed by M7 and M8 (scale & caching).
+- **Open follow-ups:** Google News link resolution, per-reader Local News region (device location/city autocomplete with generic on-demand city sources), classification confidence storage, and batch size 80 are deployed; keep the hourly backlog and Function runtime under review; manual iOS/Android feed QA remains; M5 (reels feed) and M6 (saves and sharing) are complete; M7 (hardening and deploy) is next, followed by M8 (scale & caching).
 
 ## 14. Testing and QA
 
-**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 49 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, onboarding 1–5 cap, Settings full-catalog selection, minimum 1); feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 adds bookmark/share tests.
+**Unit (Node test runner via `tsx --test`)** — `npm test` currently runs 62 passing tests: preference selection normalization (whole-topic vs narrowed-subtopic semantics, dedupe, inactive filtering, onboarding 1–5 cap, Settings full-catalog selection, minimum 1); Local News region resolution/matching; bookmark validation/order helpers and share URL/Web Share/clipboard fallbacks; feed parsing/normalization for RSS/Atom, Google News, and Hacker News Algolia; and the process-stories chain (Zod summary/classification validation, prompt hygiene, OpenRouter and Jev adapter contracts, extraction fallbacks, worker claiming/retries/config errors/stale locks, run budget, and Jev classification with source fallback). M5 added preference-expansion tests (`src/lib/stories/selection.test.ts`); M6 added bookmark/share tests (`src/lib/bookmarks/helpers.test.ts`, `src/lib/share/story.test.ts`).
 
 **Chain tests** use fixture HTML/RSS and fake LLM/Jev adapters; no network calls are made in unit tests. Adapter tests mock HTTP for OpenRouter success, malformed responses, 429, 401/402 errors, and timeouts, plus Jev choice/refusal/error responses. Live model validation is run through the deployed Function using `?storyIds=...`; integration tests against a dedicated Appwrite dev/test project are still a target.
 
@@ -636,4 +636,4 @@ Query/indexing fixes:
 
 ## 17. Next step
 
-M0–M5 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, and the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation. Google News links are resolved during ingestion and existing rows were backfilled; `ingest-feeds` is redeployed. The next milestone is M6 (saves and sharing), followed by M7 (hardening/deploy) and M8 (scale & caching). Before or alongside M6: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.
+M0–M6 are complete: 15 curated topics including Local News, free ingestion via Google News RSS, Hacker News Algolia, and direct publisher/community RSS, the OpenRouter-backed `process-stories` worker using Jev 1.16 for classification and `google/gemini-2.5-flash-lite` for summaries, the reels feed with SSR + cursor paging, snap cards, states, and keyboard navigation, and saves/sharing with bookmarks, `/saved`, share fallback, and `/story/[id]` metadata. The next milestone is M7 (hardening and deploy), followed by M8 (scale & caching). Before or alongside M7: manual iOS/Android device check of the feed and watch the hourly backlog. See [HANDOFF.md](./HANDOFF.md) for completed work, resolved issues, and pending items.

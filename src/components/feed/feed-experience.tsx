@@ -1,12 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Feed } from "@/components/feed/feed";
 import { FeedHeader } from "@/components/feed/feed-header";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FEED_PAGE_SIZE, type FeedPage, type FeedView } from "@/lib/stories/types";
+import { setBookmark } from "@/lib/bookmarks/actions";
+import { buildStoryUrl, shareStoryInBrowser } from "@/lib/share/story";
+import { FEED_PAGE_SIZE, type FeedPage, type FeedStory, type FeedView } from "@/lib/stories/types";
+import { cn } from "@/lib/utils";
+
+const PENDING_BOOKMARK_KEY = "newsdigest:pending-bookmark";
 
 async function requestFeedPage(view: FeedView): Promise<FeedPage> {
   const params = new URLSearchParams({ view, limit: String(FEED_PAGE_SIZE) });
@@ -61,18 +68,150 @@ export function FeedExperience({
   signedIn,
   initialView,
   initialPage,
+  initialBookmarkedIds = [],
 }: {
   signedIn: boolean;
   initialView: FeedView;
   initialPage: FeedPage;
+  initialBookmarkedIds?: string[];
 }) {
   const [view, setView] = useState<FeedView>(initialView);
   const [activePage, setActivePage] = useState<FeedPage | null>(initialPage);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [bookmarkedIds, setBookmarkedIds] = useState<Set<string>>(
+    () => new Set(initialBookmarkedIds),
+  );
+  const [promptStory, setPromptStory] = useState<FeedStory | null>(null);
   const cacheRef = useRef<Partial<Record<FeedView, FeedPage>>>({ [initialView]: initialPage });
   const inFlightRef = useRef<Partial<Record<FeedView, Promise<FeedPage>>>>({});
   const latestViewRef = useRef<FeedView>(initialView);
+  const pendingBookmarksRef = useRef<Set<string>>(new Set());
+
+  function rememberPendingBookmark(storyId: string) {
+    try {
+      window.localStorage.setItem(PENDING_BOOKMARK_KEY, storyId);
+    } catch {
+      // Private mode or storage disabled; the prompt still works without auto-save.
+    }
+  }
+
+  async function handleToggleBookmark(story: FeedStory) {
+    if (!signedIn) {
+      rememberPendingBookmark(story.id);
+      setPromptStory(story);
+      return;
+    }
+
+    if (pendingBookmarksRef.current.has(story.id)) {
+      return;
+    }
+
+    const nextBookmarked = !bookmarkedIds.has(story.id);
+    pendingBookmarksRef.current.add(story.id);
+    setBookmarkedIds((current) => {
+      const next = new Set(current);
+      if (nextBookmarked) {
+        next.add(story.id);
+      } else {
+        next.delete(story.id);
+      }
+      return next;
+    });
+
+    try {
+      const result = await setBookmark({ storyId: story.id, bookmarked: nextBookmarked });
+
+      if (!result.ok) {
+        setBookmarkedIds((current) => {
+          const next = new Set(current);
+          if (nextBookmarked) {
+            next.delete(story.id);
+          } else {
+            next.add(story.id);
+          }
+          return next;
+        });
+
+        if (result.reason === "unauthenticated") {
+          rememberPendingBookmark(story.id);
+          setPromptStory(story);
+        } else {
+          toast.error(result.error);
+        }
+        return;
+      }
+
+      toast.success(nextBookmarked ? "Saved to your stories" : "Removed from saved");
+    } catch {
+      setBookmarkedIds((current) => {
+        const next = new Set(current);
+        if (nextBookmarked) {
+          next.delete(story.id);
+        } else {
+          next.add(story.id);
+        }
+        return next;
+      });
+      toast.error("We couldn't update your saved stories. Try again.");
+    } finally {
+      pendingBookmarksRef.current.delete(story.id);
+    }
+  }
+
+  async function handleShare(story: FeedStory) {
+    try {
+      const outcome = await shareStoryInBrowser({
+        title: story.title,
+        text: story.summary,
+        url: buildStoryUrl(story.id, window.location.origin),
+      });
+
+      if (outcome === "copied") {
+        toast.success("Link copied");
+      } else if (outcome === "failed") {
+        toast.error("Couldn't share this story.");
+      }
+    } catch {
+      toast.error("Couldn't share this story.");
+    }
+  }
+
+  useEffect(() => {
+    if (!signedIn) {
+      return;
+    }
+
+    let pendingId: string | null = null;
+
+    try {
+      pendingId = window.localStorage.getItem(PENDING_BOOKMARK_KEY);
+      if (pendingId) {
+        window.localStorage.removeItem(PENDING_BOOKMARK_KEY);
+      }
+    } catch {
+      return;
+    }
+
+    if (!pendingId || pendingBookmarksRef.current.has(pendingId)) {
+      return;
+    }
+
+    const id = pendingId;
+    pendingBookmarksRef.current.add(id);
+
+    void setBookmark({ storyId: id, bookmarked: true })
+      .then((result) => {
+        if (result.ok) {
+          setBookmarkedIds((current) => new Set(current).add(id));
+          toast.success("Saved to your stories");
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        pendingBookmarksRef.current.delete(id);
+      });
+  }, [signedIn]);
 
   const loadPage = useCallback((target: FeedView): Promise<FeedPage> => {
     const existing = inFlightRef.current[target];
@@ -189,6 +328,9 @@ export function FeedExperience({
             view={view}
             onPageRefreshed={handlePageRefreshed}
             onViewChange={signedIn ? handleViewChange : undefined}
+            bookmarkedIds={bookmarkedIds}
+            onToggleBookmark={(story) => void handleToggleBookmark(story)}
+            onShare={(story) => void handleShare(story)}
           />
         ) : null}
       </div>
@@ -196,6 +338,58 @@ export function FeedExperience({
       <p className="pointer-events-none fixed right-6 bottom-4 hidden text-xs text-muted-foreground lg:block">
         ↑ ↓ or j k to move between stories
       </p>
+
+      {promptStory ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5"
+          role="presentation"
+          onClick={() => setPromptStory(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="save-story-prompt-title"
+            className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 text-foreground"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2
+              id="save-story-prompt-title"
+              className="font-display text-2xl leading-tight font-medium text-balance"
+            >
+              Save this story
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
+              Sign in to save stories and return to them later.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <Link
+                href="/login?next=/"
+                onClick={() => rememberPendingBookmark(promptStory.id)}
+                className={cn(buttonVariants({ size: "lg" }), "h-11 rounded-lg px-5")}
+              >
+                Sign in
+              </Link>
+              <Link
+                href="/signup"
+                onClick={() => rememberPendingBookmark(promptStory.id)}
+                className={cn(
+                  buttonVariants({ variant: "outline", size: "lg" }),
+                  "h-11 rounded-lg px-5",
+                )}
+              >
+                Create account
+              </Link>
+              <button
+                type="button"
+                onClick={() => setPromptStory(null)}
+                className="h-10 rounded-lg text-sm font-medium text-muted-foreground transition-colors duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60"
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }
