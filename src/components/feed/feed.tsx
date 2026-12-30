@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowUp } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
@@ -166,6 +165,7 @@ export function Feed({
   const [refreshState, setRefreshState] = useState<RefreshState>("idle");
   const [dragging, setDragging] = useState(false);
   const [showBackToTop, setShowBackToTop] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
@@ -486,7 +486,9 @@ export function Feed({
     let frame = 0;
     const update = () => {
       frame = 0;
-      setShowBackToTop(scroller.scrollTop > Math.max(80, scroller.clientHeight * 0.35));
+      const cardHeight = scroller.clientHeight || 1;
+      setShowBackToTop(scroller.scrollTop > Math.max(80, cardHeight * 0.35));
+      setActiveIndex(Math.round(scroller.scrollTop / cardHeight));
     };
     const handleScroll = () => {
       if (!frame) {
@@ -715,20 +717,6 @@ export function Feed({
 
   return (
     <>
-      {showBackToTop ? (
-        <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] left-4 z-30">
-          <button
-            type="button"
-            aria-label="Back to top"
-            title="Back to top"
-            onClick={scrollToTop}
-            className="inline-flex size-10 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/85 backdrop-blur-sm transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px"
-          >
-            <ArrowUp aria-hidden="true" className="size-4.5" />
-          </button>
-        </div>
-      ) : null}
-
       <div
         aria-live="polite"
         className={cn(
@@ -772,8 +760,10 @@ export function Feed({
               total={stories.length}
               priority={index === 0}
               bookmarked={Boolean(bookmarkedIds?.has(story.id))}
+              showBackToTop={showBackToTop && index === activeIndex}
               onToggleBookmark={() => onToggleBookmark?.(story)}
               onShare={() => onShare?.(story)}
+              onBackToTop={scrollToTop}
             />
           ))
         )}

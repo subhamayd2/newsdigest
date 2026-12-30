@@ -1,6 +1,6 @@
 "use client";
 
-import { Bookmark, Share2 } from "lucide-react";
+import { ArrowUp, Bookmark, Share2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { StoryRail } from "@/components/digest/story-rail";
@@ -126,16 +126,20 @@ export function StoryCard({
   total,
   priority,
   bookmarked,
+  showBackToTop = false,
   onToggleBookmark,
   onShare,
+  onBackToTop,
 }: {
   story: FeedStory;
   index: number;
   total: number;
   priority: boolean;
   bookmarked: boolean;
+  showBackToTop?: boolean;
   onToggleBookmark: () => void;
   onShare: () => void;
+  onBackToTop?: () => void;
 }) {
   const chip = story.interestName || story.subtopicName || story.topicName;
 
@@ -182,6 +186,17 @@ export function StoryCard({
         >
           <Share2 aria-hidden="true" className="size-5" />
         </button>
+        {showBackToTop && onBackToTop ? (
+          <button
+            type="button"
+            aria-label="Back to top"
+            title="Back to top"
+            onClick={onBackToTop}
+            className={actionButtonClassName}
+          >
+            <ArrowUp aria-hidden="true" className="size-5" />
+          </button>
+        ) : null}
       </div>
 
       <div className="relative z-10 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24 [@media(max-height:700px)]:pb-[max(1rem,env(safe-area-inset-bottom))]">
