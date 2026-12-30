@@ -691,11 +691,24 @@ test("maps OpenRouter responses and failures to typed errors", async () => {
   );
 });
 
-test("summarizes YouTube entries from title and description without fetching the page", async () => {
+test("summarizes YouTube entries from fetched title and description metadata", async () => {
   let fetchCalls = 0;
-  const fetchImpl = (async () => {
+  const youtubeHtml = `<html><head>
+    <meta property="og:image" content="https://i.ytimg.com/vi/abc123/maxresdefault.jpg">
+    <meta name="description" content="Fallback meta description.">
+    </head><body><script>var ytInitialPlayerResponse = {"shortDescription":"Line one of the actual video description with enough detail."};</script></body></html>`;
+  const fetchImpl = (async (input: string | URL | Request) => {
     fetchCalls += 1;
-    throw new Error("YouTube pages should not be fetched");
+    const url = String(input);
+
+    if (url.includes("youtu.be/short")) {
+      return new Response("", { status: 404 });
+    }
+
+    return new Response(youtubeHtml, {
+      status: 200,
+      headers: { "content-type": "text/html" },
+    });
   }) as unknown as typeof fetch;
   const extractor = new ArticleExtractor({
     fetchImpl,
@@ -706,15 +719,15 @@ test("summarizes YouTube entries from title and description without fetching the
   const extracted = await extractor.extract({
     url: "https://www.youtube.com/watch?v=abc123",
     title: "Example video title",
-    rawExcerpt: "Line one of the video description with enough detail for a digest.",
-    imageUrl: "https://i4.ytimg.com/vi/abc123/hqdefault.jpg",
+    rawExcerpt: "Example video title YouTube",
+    imageUrl: null,
   });
 
-  assert.equal(fetchCalls, 0);
+  assert.equal(fetchCalls, 1);
   assert.equal(extracted.source, "excerpt");
   assert.match(extracted.text, /Example video title/);
-  assert.match(extracted.text, /video description/);
-  assert.equal(extracted.imageUrl, "https://i4.ytimg.com/vi/abc123/hqdefault.jpg");
+  assert.match(extracted.text, /actual video description/);
+  assert.equal(extracted.imageUrl, "https://i.ytimg.com/vi/abc123/maxresdefault.jpg");
 
   await assert.rejects(
     () =>

@@ -87,8 +87,8 @@
 
 - **Sources:** 62 active (55 seeded + 7 on-demand city sources created from reader preferences: Kolkata civic/police/city and Jaipur main/civic/police/city).
 - **Stories:** 564 ready, 664 pending, 0 processing, 456 failed (counts move hourly).
-- **Functions:** `ingest-feeds` deployment `6b34dbb1e6c5127d35d4` (YouTube Atom description parsing + M9 custom interests), `process-stories` deployment `6b34dbe5cd9045ffadd4` (YouTube title+description extraction); hourly schedules, `PROCESS_BATCH_SIZE=80`.
-- **Quality:** 85 passing tests; lint, typecheck, and production build green.
+- **Functions:** `ingest-feeds` deployment `6b34dd536adec77e5a56` (preference-based YouTube topic sources), `process-stories` deployment `6b34de14e70329fa7e78` (YouTube title + fetched/feed description extraction); hourly schedules, `PROCESS_BATCH_SIZE=80`.
+- **Quality:** 87 passing tests; lint, typecheck, and production build green.
 
 ### M5 — Reels feed (2026-12-30)
 
@@ -167,6 +167,14 @@
 - **Known limitations:** in-memory caches and rate-limit buckets are per process (no Redis available; Appwrite Sites may run multiple instances); For You p95 is still ~2.8s at 50 concurrent due to Appwrite session validation; verify whether Appwrite Sites appends/normalizes `X-Forwarded-For` and set `CLIENT_IP_HEADER` if needed.
 - Tests: **76 passing** (cache, cursor, merge, rate-limit, worker-region tests); lint/typecheck/build green.
 
+### YouTube topic sources (2026-12-30)
+
+- No channel seeding: `ingest-feeds` derives YouTube sources from the curated topics readers already follow (`preferences.topicIds` + parents of `preferences.subtopicIds`, resolved via the active topics/subtopics tables).
+- Creates/reuses `youtube-<topicId>` Google News sources (`site:youtube.com <Topic Name> when:2d`, `itemLimit=4`, kind `google_news`, YouTube site URL, first subtopic as classifier fallback); deactivates YouTube topic sources nobody follows. Skips source management if preferences or taxonomy reads fail.
+- `process-stories` fetches the YouTube watch page for `shortDescription` / meta description and `og:image`, falling back to feed title/description when the fetch fails. No transcript extraction.
+- Verified live after deploy: manual `sourceId=youtube-technology` run created 6 sources for the test account's followed topics (`youtube-ai`, `youtube-entertainment`, `youtube-local-news`, `youtube-science`, `youtube-startups`, `youtube-technology`), ingested 4 `youtube-technology` stories, and processed one to `ready` (Technology / Cybersecurity, Jev confidence 1.0).
+- **Deployed:** `ingest-feeds` `6b34dd536adec77e5a56`, `process-stories` `6b34de14e70329fa7e78`; tests **87 passing**.
+
 ### YouTube RSS support (2026-12-30)
 
 - YouTube channel Atom feeds (`https://www.youtube.com/feeds/videos.xml?channel_id=...`) can be added as normal `kind: "rss"` sources; no schema change needed.
@@ -215,7 +223,7 @@
 
 ### Quick reference
 
-- Commands: `npm test` (85 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
+- Commands: `npm test` (87 tests), `npm run typecheck`, `npm run lint`, `npm run format`, `npm run build`, `npm run check:env`, `npm run appwrite:setup`, `npm run seed:taxonomy`, `npm run seed:sources`, `npm run seed:stories`, `npm run ingest:feeds`, `npm run reprocess:stories -- --ids=<ids>`, `npm run resolve:google [-- --dry-run]`.
 - Manual Function test override: `?storyIds=<id1>,<id2>`; optional `?model=<summary-slug>` and `?classifyModel=<jev-slug>`.
 - Current model defaults: `LLM_MODEL=google/gemini-2.5-flash-lite`, `LLM_CLASSIFY_MODEL=typesafe/jev-1.16`.
 - Runtime setting on Appwrite Sites: `CLIENT_IP_HEADER=x-appwrite-client-ip` (set on the Site). Locally defaults to rightmost `X-Forwarded-For`.

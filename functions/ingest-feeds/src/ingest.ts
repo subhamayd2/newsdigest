@@ -22,6 +22,8 @@ export type IngestConfig = {
   storiesTableId: string;
   preferencesTableId: string;
   interestsTableId: string;
+  topicsTableId: string;
+  subtopicsTableId: string;
   itemLimit: number;
   maxAgeHours: number;
   feedTimeoutMs: number;
@@ -104,6 +106,8 @@ export function resolveIngestConfig(
     storiesTableId: env.APPWRITE_STORIES_COLLECTION_ID?.trim() || "stories",
     preferencesTableId: env.APPWRITE_PREFERENCES_COLLECTION_ID?.trim() || "preferences",
     interestsTableId: env.APPWRITE_INTERESTS_COLLECTION_ID?.trim() || "interests",
+    topicsTableId: env.APPWRITE_TOPICS_COLLECTION_ID?.trim() || "topics",
+    subtopicsTableId: env.APPWRITE_SUBTOPICS_COLLECTION_ID?.trim() || "subtopics",
     itemLimit: positiveInt(env.FEED_ITEM_LIMIT, 8, 1, 50),
     maxAgeHours: positiveInt(env.MAX_AGE_HOURS, 48, 1, 720),
     feedTimeoutMs: positiveInt(env.FETCH_TIMEOUT_MS, 15_000, 1_000, 120_000),
@@ -306,6 +310,8 @@ function localSourceRowId(region: string, suffix: string): string {
 type ReaderPreferences = {
   localRegions: Map<string, string>;
   followedInterestSlugs: Set<string>;
+  selectedTopicIds: Set<string>;
+  selectedSubtopicIds: Set<string>;
 };
 
 async function loadReaderPreferences(
@@ -314,6 +320,8 @@ async function loadReaderPreferences(
 ): Promise<ReaderPreferences> {
   const localRegions = new Map<string, string>();
   const followedInterestSlugs = new Set<string>();
+  const selectedTopicIds = new Set<string>();
+  const selectedSubtopicIds = new Set<string>();
   const pageSize = 100;
 
   for (let offset = 0; offset < 1000; offset += pageSize) {
@@ -327,6 +335,8 @@ async function loadReaderPreferences(
       localRegion?: unknown;
       localRegionLabel?: unknown;
       customInterestSlugs?: unknown;
+      topicIds?: unknown;
+      subtopicIds?: unknown;
     }[]) {
       const region = typeof row.localRegion === "string" ? row.localRegion.trim() : "";
 
@@ -346,6 +356,22 @@ async function loadReaderPreferences(
           }
         }
       }
+
+      if (Array.isArray(row.topicIds)) {
+        for (const topicId of row.topicIds) {
+          if (typeof topicId === "string" && topicId.trim() !== "") {
+            selectedTopicIds.add(topicId.trim());
+          }
+        }
+      }
+
+      if (Array.isArray(row.subtopicIds)) {
+        for (const subtopicId of row.subtopicIds) {
+          if (typeof subtopicId === "string" && subtopicId.trim() !== "") {
+            selectedSubtopicIds.add(subtopicId.trim());
+          }
+        }
+      }
     }
 
     if (result.rows.length < pageSize) {
@@ -353,7 +379,7 @@ async function loadReaderPreferences(
     }
   }
 
-  return { localRegions, followedInterestSlugs };
+  return { localRegions, followedInterestSlugs, selectedTopicIds, selectedSubtopicIds };
 }
 
 /**
@@ -672,6 +698,214 @@ async function ensureReaderInterestSources(
   }
 }
 
+type YoutubeTopic = {
+  id: string;
+  name: string;
+  subtopicId: string;
+};
+
+async function loadTaxonomyIndex(
+  tables: IngestTables,
+  config: IngestConfig,
+): Promise<{ topics: Map<string, YoutubeTopic>; subtopicToTopic: Map<string, string> }> {
+  const [topicResult, subtopicResult] = await Promise.all([
+    tables.listRows({
+      databaseId: config.databaseId,
+      tableId: config.topicsTableId,
+      queries: [Query.equal("active", true), Query.limit(100)],
+    }),
+    tables.listRows({
+      databaseId: config.databaseId,
+      tableId: config.subtopicsTableId,
+      queries: [Query.equal("active", true), Query.limit(100)],
+    }),
+  ]);
+  const subtopicToTopic = new Map<string, string>();
+  const firstSubtopicByTopic = new Map<string, string>();
+
+  for (const row of subtopicResult.rows as unknown as { $id?: unknown; topicId?: unknown }[]) {
+    if (typeof row.$id !== "string" || typeof row.topicId !== "string") {
+      continue;
+    }
+
+    subtopicToTopic.set(row.$id, row.topicId);
+
+    if (!firstSubtopicByTopic.has(row.topicId)) {
+      firstSubtopicByTopic.set(row.topicId, row.$id);
+    }
+  }
+
+  const topics = new Map<string, YoutubeTopic>();
+
+  for (const row of topicResult.rows as unknown as {
+    $id?: unknown;
+    name?: unknown;
+    active?: unknown;
+  }[]) {
+    if (row.active !== true || typeof row.$id !== "string" || typeof row.name !== "string") {
+      continue;
+    }
+
+    const subtopicId = firstSubtopicByTopic.get(row.$id);
+
+    if (!subtopicId) {
+      continue;
+    }
+
+    topics.set(row.$id, { id: row.$id, name: row.name, subtopicId });
+  }
+
+  return { topics, subtopicToTopic };
+}
+
+function youtubeTopicSourceRowId(topicId: string): string {
+  if (topicId.length <= 27) {
+    return `youtube-${topicId}`;
+  }
+
+  const hash = createHash("sha256").update(topicId).digest("hex").slice(0, 6);
+  return `youtube-${topicId.slice(0, 20)}-${hash}`;
+}
+
+async function ensureReaderYoutubeTopicSources(
+  tables: IngestTables,
+  config: IngestConfig,
+  sources: SourceRow[],
+  followedTopics: Map<string, YoutubeTopic>,
+  log: (line: string) => void,
+  error: (line: string) => void,
+): Promise<void> {
+  const existingSourceIds = new Set(sources.map((source) => source.$id));
+  const activeTopicRowIds = new Set<string>();
+  const sortedTopics = [...followedTopics.values()].sort((left, right) =>
+    left.id.localeCompare(right.id),
+  );
+
+  for (const topic of sortedTopics) {
+    const rowId = youtubeTopicSourceRowId(topic.id);
+    activeTopicRowIds.add(rowId);
+
+    if (existingSourceIds.has(rowId)) {
+      continue;
+    }
+
+    const query = `site:youtube.com ${topic.name} when:2d`;
+    const feedUrl = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`;
+    const name = `YouTube · ${topic.name}`.slice(0, 120);
+    const sourceData = {
+      name,
+      feedUrl,
+      kind: "google_news",
+      siteUrl: "https://www.youtube.com/",
+      defaultSubtopicId: topic.subtopicId,
+      itemLimit: 4,
+      active: true,
+    };
+
+    try {
+      await tables.createRow({
+        databaseId: config.databaseId,
+        tableId: config.sourcesTableId,
+        rowId,
+        data: sourceData,
+      });
+    } catch (createError) {
+      if (!isAlreadyExistsError(createError)) {
+        error(
+          JSON.stringify({
+            event: "youtube_topic_source_create_error",
+            topicId: topic.id,
+            sourceId: rowId,
+            error: safeErrorMessage(createError),
+          }),
+        );
+        continue;
+      }
+
+      try {
+        await tables.updateRow({
+          databaseId: config.databaseId,
+          tableId: config.sourcesTableId,
+          rowId,
+          data: sourceData,
+        });
+      } catch (updateError) {
+        error(
+          JSON.stringify({
+            event: "youtube_topic_source_update_error",
+            topicId: topic.id,
+            sourceId: rowId,
+            error: safeErrorMessage(updateError),
+          }),
+        );
+        continue;
+      }
+    }
+
+    sources.push({
+      $id: rowId,
+      name,
+      feedUrl,
+      kind: "google_news",
+      siteUrl: "https://www.youtube.com/",
+      defaultSubtopicId: topic.subtopicId,
+      itemLimit: 4,
+      active: true,
+    });
+    existingSourceIds.add(rowId);
+    log(
+      JSON.stringify({
+        event: "youtube_topic_source_created",
+        topicId: topic.id,
+        sourceId: rowId,
+      }),
+    );
+  }
+
+  const deactivatedIds = new Set<string>();
+
+  for (const source of sources) {
+    if (
+      !source.$id.startsWith("youtube-") ||
+      source.siteUrl !== "https://www.youtube.com/" ||
+      activeTopicRowIds.has(source.$id)
+    ) {
+      continue;
+    }
+
+    deactivatedIds.add(source.$id);
+
+    try {
+      await tables.updateRow({
+        databaseId: config.databaseId,
+        tableId: config.sourcesTableId,
+        rowId: source.$id,
+        data: { active: false },
+      });
+      log(
+        JSON.stringify({
+          event: "youtube_topic_source_deactivated",
+          sourceId: source.$id,
+        }),
+      );
+    } catch (deactivateError) {
+      error(
+        JSON.stringify({
+          event: "youtube_topic_source_deactivate_error",
+          sourceId: source.$id,
+          error: safeErrorMessage(deactivateError),
+        }),
+      );
+    }
+  }
+
+  if (deactivatedIds.size > 0) {
+    const remaining = sources.filter((source) => !deactivatedIds.has(source.$id));
+    sources.length = 0;
+    sources.push(...remaining);
+  }
+}
+
 async function loadActiveSources(tables: IngestTables, config: IngestConfig): Promise<SourceRow[]> {
   const sources: SourceRow[] = [];
   const pageSize = 100;
@@ -704,10 +938,14 @@ export async function runIngestion(options: RunIngestionOptions): Promise<Ingest
   let readerPreferences: ReaderPreferences = {
     localRegions: new Map(),
     followedInterestSlugs: new Set(),
+    selectedTopicIds: new Set(),
+    selectedSubtopicIds: new Set(),
   };
+  let readerPreferencesLoaded = false;
 
   try {
     readerPreferences = await loadReaderPreferences(tables, config);
+    readerPreferencesLoaded = true;
   } catch (preferencesError) {
     error(
       JSON.stringify({
@@ -733,6 +971,62 @@ export async function runIngestion(options: RunIngestionOptions): Promise<Ingest
     log,
     error,
   );
+
+  if (readerPreferencesLoaded) {
+    const followedYoutubeTopics = new Map<string, YoutubeTopic>();
+    let youtubeTaxonomyReady = true;
+
+    if (
+      readerPreferences.selectedTopicIds.size > 0 ||
+      readerPreferences.selectedSubtopicIds.size > 0
+    ) {
+      try {
+        const taxonomy = await loadTaxonomyIndex(tables, config);
+        const followedTopicIds = new Set<string>();
+
+        for (const topicId of readerPreferences.selectedTopicIds) {
+          if (taxonomy.topics.has(topicId)) {
+            followedTopicIds.add(topicId);
+          }
+        }
+
+        for (const subtopicId of readerPreferences.selectedSubtopicIds) {
+          const parentTopicId = taxonomy.subtopicToTopic.get(subtopicId);
+
+          if (parentTopicId && taxonomy.topics.has(parentTopicId)) {
+            followedTopicIds.add(parentTopicId);
+          }
+        }
+
+        for (const topicId of followedTopicIds) {
+          const topic = taxonomy.topics.get(topicId);
+
+          if (topic) {
+            followedYoutubeTopics.set(topicId, topic);
+          }
+        }
+      } catch (taxonomyError) {
+        youtubeTaxonomyReady = false;
+        error(
+          JSON.stringify({
+            event: "youtube_taxonomy_read_error",
+            error: safeErrorMessage(taxonomyError),
+          }),
+        );
+      }
+    }
+
+    if (youtubeTaxonomyReady) {
+      await ensureReaderYoutubeTopicSources(
+        tables,
+        config,
+        sources,
+        followedYoutubeTopics,
+        log,
+        error,
+      );
+    }
+  }
 
   if (options.sourceId) {
     sources = sources.filter((source) => source.$id === options.sourceId);

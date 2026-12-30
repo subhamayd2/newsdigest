@@ -442,6 +442,8 @@ function createFakeTables(seed: {
   sources?: FakeRow[];
   preferences?: FakeRow[];
   interests?: FakeRow[];
+  topics?: FakeRow[];
+  subtopics?: FakeRow[];
 }) {
   const created: FakeWrite[] = [];
   const updated: FakeWrite[] = [];
@@ -455,7 +457,11 @@ function createFakeTables(seed: {
             ? (seed.preferences ?? [])
             : tableId === "interests"
               ? (seed.interests ?? [])
-              : [];
+              : tableId === "topics"
+                ? (seed.topics ?? [])
+                : tableId === "subtopics"
+                  ? (seed.subtopics ?? [])
+                  : [];
       return { rows, total: rows.length };
     },
     async createRow({ tableId, rowId, data }: { tableId: string; rowId: string; data: FakeRow }) {
@@ -520,6 +526,94 @@ test("creates a shared Google News source for a followed custom interest", async
   );
   assert.ok(interestLink);
   assert.equal(interestLink.data.sourceId, "interest-formula-1");
+});
+
+test("creates YouTube Google News sources for followed curated topics", async () => {
+  const { tables, created } = createFakeTables({
+    preferences: [{ topicIds: ["technology"], subtopicIds: ["science-space"] }],
+    topics: [
+      { $id: "technology", name: "Technology", active: true },
+      { $id: "science", name: "Science", active: true },
+    ],
+    subtopics: [
+      { $id: "technology-software", topicId: "technology", active: true },
+      { $id: "science-space", topicId: "science", active: true },
+    ],
+  });
+
+  await runIngestion({
+    tables,
+    config: ingestConfig,
+    now,
+    sourceId: "__none__",
+    fetchImpl: async () => {
+      throw new Error("should not fetch");
+    },
+  });
+
+  const youtubeSources = created.filter(
+    (write) => write.tableId === "sources" && write.rowId.startsWith("youtube-"),
+  );
+
+  assert.deepEqual(youtubeSources.map((write) => write.rowId).sort(), [
+    "youtube-science",
+    "youtube-technology",
+  ]);
+
+  const tech = youtubeSources.find((write) => write.rowId === "youtube-technology");
+  assert.ok(tech);
+  assert.deepEqual(tech.data, {
+    name: "YouTube · Technology",
+    feedUrl: `https://news.google.com/rss/search?q=${encodeURIComponent("site:youtube.com Technology when:2d")}&hl=en-IN&gl=IN&ceid=IN:en`,
+    kind: "google_news",
+    siteUrl: "https://www.youtube.com/",
+    defaultSubtopicId: "technology-software",
+    itemLimit: 4,
+    active: true,
+  });
+
+  const science = youtubeSources.find((write) => write.rowId === "youtube-science");
+  assert.ok(science);
+  assert.equal(science.data.defaultSubtopicId, "science-space");
+});
+
+test("deactivates YouTube topic sources that nobody follows", async () => {
+  const { tables, updated } = createFakeTables({
+    sources: [
+      {
+        $id: "youtube-technology",
+        name: "YouTube · Technology",
+        feedUrl: "https://news.google.com/rss/search?q=site%3Ayoutube.com+Technology",
+        kind: "google_news",
+        siteUrl: "https://www.youtube.com/",
+        defaultSubtopicId: "technology-software",
+        itemLimit: 4,
+        active: true,
+      },
+    ],
+    preferences: [{}],
+    topics: [{ $id: "technology", name: "Technology", active: true }],
+    subtopics: [{ $id: "technology-software", topicId: "technology", active: true }],
+  });
+
+  await runIngestion({
+    tables,
+    config: ingestConfig,
+    now,
+    sourceId: "__none__",
+    fetchImpl: async () => {
+      throw new Error("should not fetch");
+    },
+  });
+
+  assert.ok(
+    updated.some(
+      (write) =>
+        write.tableId === "sources" &&
+        write.rowId === "youtube-technology" &&
+        write.data.active === false,
+    ),
+  );
 });
 
 test("deactivates custom-interest sources that nobody follows", async () => {

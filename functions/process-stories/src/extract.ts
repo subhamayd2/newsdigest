@@ -117,6 +117,47 @@ function isYouTubeUrl(rawUrl: string): boolean {
   }
 }
 
+function extractYouTubeMetadata(
+  html: string,
+  url: string,
+): { description: string; imageUrl?: string } {
+  let description = "";
+  const shortDescriptionMatch = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+
+  if (shortDescriptionMatch) {
+    try {
+      const parsed: unknown = JSON.parse(`"${shortDescriptionMatch[1]}"`);
+
+      if (typeof parsed === "string") {
+        description = normalizeExtractedText(parsed);
+      }
+    } catch {
+      // Fall back to the meta description below.
+    }
+  }
+
+  let imageUrl: string | undefined;
+
+  try {
+    const dom = new JSDOM(html, { url });
+    const document = dom.window.document;
+
+    if (!description) {
+      const metaDescription =
+        document.querySelector('meta[name="description"]')?.getAttribute("content") ??
+        document.querySelector('meta[property="og:description"]')?.getAttribute("content") ??
+        "";
+      description = normalizeExtractedText(metaDescription);
+    }
+
+    imageUrl = extractOgImage(document, url);
+  } catch {
+    // Metadata parsing is best-effort; title/excerpt fallback still applies.
+  }
+
+  return { description, ...(imageUrl ? { imageUrl } : {}) };
+}
+
 export class ArticleExtractor {
   private readonly fetchImpl: typeof fetch;
   private readonly timeoutMs: number;
@@ -191,10 +232,41 @@ export class ArticleExtractor {
 
     if (isYouTubeUrl(story.url)) {
       const title = normalizeExtractedText(story.title ?? "");
-      const text = normalizeExtractedText([title, normalizedExcerpt].filter(Boolean).join(". "));
+      let description = "";
+      let pageImage: string | undefined;
+
+      try {
+        const response = await this.fetchImpl(story.url, {
+          method: "GET",
+          redirect: "follow",
+          headers: { ...ARTICLE_HEADERS, "user-agent": this.userAgent },
+          signal: AbortSignal.timeout(this.timeoutMs),
+        });
+
+        if (response.ok) {
+          const contentType = response.headers.get("content-type") ?? "";
+
+          if (!contentType || /html/i.test(contentType)) {
+            const html = await response.text();
+            const metadata = extractYouTubeMetadata(html, response.url || story.url);
+            description = metadata.description;
+            pageImage = metadata.imageUrl;
+          } else {
+            await response.body?.cancel();
+          }
+        } else {
+          await response.body?.cancel();
+        }
+      } catch {
+        // Fall back to the feed title/description when the page fetch fails.
+      }
+
+      const text = normalizeExtractedText(
+        [title, description || normalizedExcerpt].filter(Boolean).join(". "),
+      );
 
       if (text.length >= MIN_YOUTUBE_CONTENT_CHARS) {
-        return this.fallbackResult(text, story.imageUrl);
+        return this.fallbackResult(text, pageImage ?? story.imageUrl);
       }
 
       throw new StoryError("insufficient_content", { permanent: true });
