@@ -63,7 +63,7 @@ The product and engineering plan is in [PLAN.md](./PLAN.md); the visual contract
   - Client feed at `src/components/feed/` — scroll-snap full-screen cards with background image (gradient fallback), topic/source/relative-time, Fraunces headline, TLDR, key-point list, external link, AI-summary disclosure, story-rail position indicator; infinite scroll via `IntersectionObserver` with dedupe by story ID, loading/error/end/empty states.
   - Signed-in header with For you / Top switch backed by the URL (`/?view=top`), Settings and Saved shortcuts, account menu; signed-out visitors get Top Stories plus sign-in/sign-up actions. Desktop centered 480px column with ↑/↓ and j/k keyboard navigation, reduced-motion support, 360×640 card fit.
 
-Not built yet (next milestone, see the plan): production hardening (M7).
+Not built yet (see the plan): production hardening (M7, next) and M9 user-defined interests (designed — free-form custom interests outside onboarding's 1–5 curated limit).
 
 Auth and preferences notes: password-reset and other Appwrite emails require an email/SMTP provider configured in the Appwrite project. The server API key needs database read scopes plus `users.read`, `users.write`, and `sessions.write` for SSR auth; preference writes use the reader's session and the `preferences` owner row permissions, not a server write key. Session-reading routes export `instant = false` because Next.js Cache Components is enabled and auth is request-time.
 

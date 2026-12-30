@@ -184,6 +184,7 @@
 
 ### Later milestones
 
+- **M9 — User-defined interests (designed; pending):** free-form custom interests outside the curated 15 topics / 61 subtopics and **not counted toward onboarding's 1–5 curated limit** (separate max 5/user). Shared canonical `interests` catalog, `preferences.customInterestSlugs`, on-demand Google News sources per active interest (global cap 50, itemLimit 8), `stories.interestSlug`, 3-stream For You feed merge with global story-ID dedupe and cursor advancement, moderation/validation/rate limits, custom-interest DTO chip/editor. Full design, data model, risks, and acceptance criteria are in `PLAN.md` (Revision 11, M9 section).
 - **CI/deployment automation:** repo now lives on GitHub, but there is no CI workflow. Appwrite Function deployment is currently manual (MCP/Console, inline base64) and would benefit from a documented repeatable script or Appwrite CLI flow.
 
 ### Quick reference
