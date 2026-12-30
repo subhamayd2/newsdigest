@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowUp, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
@@ -164,6 +165,7 @@ export function Feed({
   const [pull, setPull] = useState(0);
   const [refreshState, setRefreshState] = useState<RefreshState>("idle");
   const [dragging, setDragging] = useState(false);
+  const [showBackToTop, setShowBackToTop] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const loadingRef = useRef(false);
@@ -257,7 +259,9 @@ export function Feed({
       setNextCursor(page.nextCursor);
       setStatus("idle");
       onPageRefreshed?.(page);
+      restoreSnapRef.current?.();
       scrollRef.current?.scrollTo({ top: 0 });
+      setShowBackToTop(false);
       setRefreshState("done");
       window.setTimeout(() => setRefreshState("idle"), 1200);
     } catch {
@@ -473,6 +477,46 @@ export function Feed({
   }
 
   useEffect(() => {
+    const scroller = scrollRef.current;
+
+    if (!scroller) {
+      return;
+    }
+
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      setShowBackToTop(scroller.scrollTop > Math.max(80, scroller.clientHeight * 0.35));
+    };
+    const handleScroll = () => {
+      if (!frame) {
+        frame = window.requestAnimationFrame(update);
+      }
+    };
+
+    update();
+    scroller.addEventListener("scroll", handleScroll, { passive: true });
+
+    return () => {
+      scroller.removeEventListener("scroll", handleScroll);
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+      }
+    };
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    const scroller = scrollRef.current;
+
+    if (!scroller) {
+      return;
+    }
+
+    restoreSnapRef.current?.();
+    scroller.scrollTo({ top: 0, behavior: "auto" });
+  }, []);
+
+  useEffect(() => {
     const sentinel = sentinelRef.current;
     const root = scrollRef.current;
 
@@ -671,6 +715,36 @@ export function Feed({
 
   return (
     <>
+      <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] left-4 z-30 flex items-center gap-1.5">
+        {showBackToTop ? (
+          <button
+            type="button"
+            aria-label="Back to top"
+            title="Back to top"
+            onClick={scrollToTop}
+            className="inline-flex size-10 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/85 backdrop-blur-sm transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px"
+          >
+            <ArrowUp aria-hidden="true" className="size-4.5" />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          aria-label={refreshState === "refreshing" ? "Refreshing feed" : "Refresh feed"}
+          title="Refresh feed"
+          disabled={refreshState === "refreshing"}
+          onClick={() => void refreshFeed()}
+          className="inline-flex size-10 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/85 backdrop-blur-sm transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px disabled:cursor-wait disabled:opacity-70"
+        >
+          <RefreshCw
+            aria-hidden="true"
+            className={cn(
+              "size-4.5",
+              refreshState === "refreshing" && "animate-spin motion-reduce:animate-none",
+            )}
+          />
+        </button>
+      </div>
+
       <div
         aria-live="polite"
         className={cn(
