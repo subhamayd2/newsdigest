@@ -339,7 +339,7 @@ export function FeedExperience({
         ↑ ↓ or j k to move between stories
       </p>
 
-      {promptStory ? (
+      {!signedIn && promptStory ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5"
           role="presentation"
@@ -364,14 +364,20 @@ export function FeedExperience({
             <div className="mt-5 flex flex-col gap-2">
               <Link
                 href="/login?next=/"
-                onClick={() => rememberPendingBookmark(promptStory.id)}
+                onClick={() => {
+                  rememberPendingBookmark(promptStory.id);
+                  setPromptStory(null);
+                }}
                 className={cn(buttonVariants({ size: "lg" }), "h-11 rounded-lg px-5")}
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                onClick={() => rememberPendingBookmark(promptStory.id)}
+                onClick={() => {
+                  rememberPendingBookmark(promptStory.id);
+                  setPromptStory(null);
+                }}
                 className={cn(
                   buttonVariants({ variant: "outline", size: "lg" }),
                   "h-11 rounded-lg px-5",
