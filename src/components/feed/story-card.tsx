@@ -85,44 +85,11 @@ export function RelativeTime({ iso }: { iso: string }) {
   );
 }
 
-function StoryBackground({ story, priority }: { story: FeedStory; priority: boolean }) {
-  const [failed, setFailed] = useState(false);
-  const showImage = Boolean(story.imageUrl) && !failed;
-
-  if (!showImage) {
-    return (
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)]"
-      />
-    );
-  }
-
-  return (
-    // Publisher images are hotlinked without the Next.js optimizer so third-party
-    // sites do not see a proxied image request; failed loads fall back to ink.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={story.imageUrl ?? undefined}
-      alt=""
-      loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : "auto"}
-      decoding="async"
-      draggable={false}
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      data-story-media
-      className="absolute inset-0 size-full scale-[1.02] object-cover will-change-transform"
-    />
-  );
-}
-
 const actionButtonClassName =
   "inline-flex size-11 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/80 transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px";
 
 export function StoryCard({
   story,
-  priority,
   bookmarked,
   showBackToTop = false,
   onToggleBookmark,
@@ -130,7 +97,6 @@ export function StoryCard({
   onBackToTop,
 }: {
   story: FeedStory;
-  priority: boolean;
   bookmarked: boolean;
   showBackToTop?: boolean;
   onToggleBookmark: () => void;
@@ -143,10 +109,8 @@ export function StoryCard({
     <article
       aria-label={story.title}
       data-story-card
-      className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden bg-card text-foreground"
+      className="relative flex h-dvh snap-start snap-always flex-col justify-end overflow-hidden bg-transparent text-foreground"
     >
-      <StoryBackground story={story} priority={priority} />
-
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-gradient-to-t from-background via-background/85 to-background/10"
@@ -180,7 +144,10 @@ export function StoryCard({
       </div>
 
       <div className="relative z-10 px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-24 [@media(max-height:700px)]:pb-[max(1rem,env(safe-area-inset-bottom))]">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-foreground/65">
+        <div
+          className="story-reveal flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-foreground/65"
+          data-stagger="0"
+        >
           {chip ? <span className="text-foreground/90">{chip}</span> : null}
           {chip ? <span aria-hidden="true">·</span> : null}
           <span>{story.sourceName}</span>
@@ -188,15 +155,24 @@ export function StoryCard({
           <RelativeTime iso={story.publishedAt} />
         </div>
 
-        <h2 className="mt-3 line-clamp-4 font-display text-[1.75rem] leading-[1.18] font-medium tracking-[-0.01em] text-balance [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-[1.375rem] sm:text-[2rem]">
+        <h2
+          className="story-reveal mt-3 line-clamp-4 font-display text-[1.75rem] leading-[1.18] font-medium tracking-[-0.01em] text-balance [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-[1.375rem] sm:text-[2rem]"
+          data-stagger="1"
+        >
           {story.title}
         </h2>
 
-        <p className="mt-4 line-clamp-3 text-[0.9375rem] leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-sm">
+        <p
+          className="story-reveal mt-4 line-clamp-3 text-[0.9375rem] leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-2.5 [@media(max-height:700px)]:text-sm"
+          data-stagger="2"
+        >
           {story.summary}
         </p>
 
-        <ul className="mt-4 space-y-2 border-t border-foreground/15 pt-4 text-sm leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:space-y-1.5 [@media(max-height:700px)]:pt-3 [@media(max-height:700px)]:text-[0.8125rem]">
+        <ul
+          className="story-reveal mt-4 space-y-2 border-t border-foreground/15 pt-4 text-sm leading-relaxed text-foreground/85 [@media(max-height:700px)]:mt-3 [@media(max-height:700px)]:space-y-1.5 [@media(max-height:700px)]:pt-3 [@media(max-height:700px)]:text-[0.8125rem]"
+          data-stagger="3"
+        >
           {story.keyPoints.slice(0, 3).map((point) => (
             <li key={point} className="flex gap-2.5">
               <span
@@ -208,7 +184,10 @@ export function StoryCard({
           ))}
         </ul>
 
-        <div className="mt-5 flex items-center justify-between gap-3 [@media(max-height:700px)]:mt-4">
+        <div
+          className="story-reveal mt-5 flex items-center justify-between gap-3 [@media(max-height:700px)]:mt-4"
+          data-stagger="4"
+        >
           <a
             href={story.url}
             target="_blank"

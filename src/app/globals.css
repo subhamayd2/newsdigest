@@ -131,3 +131,39 @@
     color: var(--ember-foreground);
   }
 }
+
+@layer components {
+  .story-reveal {
+    --reveal-local: clamp(0, calc((var(--reveal, 1) - var(--stagger, 0)) * 3.5), 1);
+    opacity: var(--reveal-local);
+    transform: translate3d(0, calc((1 - var(--reveal-local)) * 10px), 0);
+    will-change: opacity, transform;
+  }
+
+  .story-reveal[data-stagger="0"] {
+    --stagger: 0;
+  }
+
+  .story-reveal[data-stagger="1"] {
+    --stagger: 0.14;
+  }
+
+  .story-reveal[data-stagger="2"] {
+    --stagger: 0.28;
+  }
+
+  .story-reveal[data-stagger="3"] {
+    --stagger: 0.42;
+  }
+
+  .story-reveal[data-stagger="4"] {
+    --stagger: 0.56;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .story-reveal {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}

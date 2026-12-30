@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import {
+  forwardRef,
+  memo,
   useCallback,
   useEffect,
   useRef,
@@ -32,6 +34,49 @@ function mergeStories(current: FeedStory[], incoming: FeedStory[]): FeedStory[] 
   const unique = incoming.filter((story) => !seen.has(story.id));
   return unique.length === 0 ? current : [...current, ...unique];
 }
+
+type StoryMediaLayerProps = {
+  stories: FeedStory[];
+};
+
+const StoryMediaLayer = memo(
+  forwardRef<HTMLDivElement, StoryMediaLayerProps>(function StoryMediaLayer({ stories }, ref) {
+    return (
+      <div
+        ref={ref}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-background"
+      >
+        {stories.map((story, index) => (
+          <div
+            key={story.id}
+            data-story-slide
+            className="absolute inset-0 overflow-hidden bg-[linear-gradient(180deg,#1b1714_0%,#0d0c0b_100%)] will-change-transform"
+            style={{ transform: `translate3d(0, ${index * 100}%, 0)` }}
+          >
+            {story.imageUrl ? (
+              // Publisher images are hotlinked without the Next.js optimizer; failed loads fall back to ink.
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={story.imageUrl}
+                alt=""
+                loading={index === 0 ? "eager" : "lazy"}
+                fetchPriority={index === 0 ? "high" : "auto"}
+                decoding="async"
+                draggable={false}
+                referrerPolicy="no-referrer"
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+                className="absolute inset-0 size-full object-cover"
+              />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    );
+  }),
+);
 
 function EmptyState({
   view,
@@ -171,6 +216,7 @@ export function Feed({
   const loadingRef = useRef(false);
   const restoreSnapRef = useRef<(() => void) | null>(null);
   const railHandleRef = useRef<HTMLSpanElement>(null);
+  const mediaLayerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
     startY: number;
@@ -493,6 +539,8 @@ export function Feed({
       const active = scrollTop / cardHeight;
       const maxScroll = Math.max(1, scroller.scrollHeight - scroller.clientHeight);
       const progress = Math.min(1, Math.max(0, scrollTop / maxScroll));
+      const fractional = active - Math.floor(active);
+      const parallax = reduceMotion ? 0 : Math.sin(Math.PI * fractional) * 0.28;
 
       setShowBackToTop(scrollTop > Math.max(80, cardHeight * 0.35));
       setActiveIndex(Math.round(active));
@@ -502,22 +550,34 @@ export function Feed({
       }
 
       const cards = scroller.querySelectorAll<HTMLElement>("[data-story-card]");
+      const start = Math.max(0, Math.floor(active) - 1);
+      const end = Math.min(cards.length - 1, Math.ceil(active) + 1);
 
-      if (!reduceMotion) {
-        const start = Math.max(0, Math.floor(active) - 1);
-        const end = Math.min(cards.length - 1, Math.ceil(active) + 1);
+      for (let index = start; index <= end; index += 1) {
+        const card = cards[index];
 
-        for (let index = start; index <= end; index += 1) {
-          const media = cards[index]?.querySelector<HTMLElement>("[data-story-media]");
-
-          if (!media) {
-            continue;
-          }
-
-          const cardProgress = Math.max(-1, Math.min(1, index - active));
-          const translate = cardProgress * cardHeight * 0.3;
-          media.style.transform = `translate3d(0, ${translate.toFixed(1)}px, 0) scale(1.66)`;
+        if (!card) {
+          continue;
         }
+
+        const reveal = Math.max(0, Math.min(1, 1 - Math.abs(index - active) / 0.55));
+        card.style.setProperty("--reveal", reveal.toFixed(3));
+      }
+
+      const slides =
+        mediaLayerRef.current?.querySelectorAll<HTMLElement>("[data-story-slide]") ?? [];
+      const slideStart = Math.max(0, Math.floor(active) - 1);
+      const slideEnd = Math.min(slides.length - 1, Math.ceil(active) + 1);
+
+      for (let index = slideStart; index <= slideEnd; index += 1) {
+        const slide = slides[index];
+
+        if (!slide) {
+          continue;
+        }
+
+        const translate = (index - active - parallax) * cardHeight;
+        slide.style.transform = `translate3d(0, ${translate.toFixed(1)}px, 0)`;
       }
     };
     const handleScroll = () => {
@@ -747,6 +807,7 @@ export function Feed({
 
   return (
     <>
+      <StoryMediaLayer ref={mediaLayerRef} stories={stories} />
       <div
         aria-hidden="true"
         className="pointer-events-none absolute top-1/2 left-3 z-20 h-24 w-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-foreground/15"
@@ -785,7 +846,7 @@ export function Feed({
         onPointerUp={(event) => finishDrag(event, false)}
         onPointerCancel={(event) => finishDrag(event, true)}
         className={cn(
-          "h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden",
+          "relative z-10 h-dvh snap-y snap-mandatory overflow-y-auto overscroll-contain [-ms-overflow-style:none] [scrollbar-width:none] outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground/40 [&::-webkit-scrollbar]:hidden",
           dragging ? "cursor-grabbing select-none" : "cursor-grab",
         )}
       >
@@ -796,7 +857,6 @@ export function Feed({
             <StoryCard
               key={story.id}
               story={story}
-              priority={index === 0}
               bookmarked={Boolean(bookmarkedIds?.has(story.id))}
               showBackToTop={showBackToTop && index === activeIndex}
               onToggleBookmark={() => onToggleBookmark?.(story)}
