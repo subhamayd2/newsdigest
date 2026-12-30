@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUp, RefreshCw } from "lucide-react";
+import { ArrowUp } from "lucide-react";
 import Link from "next/link";
 import {
   useCallback,
@@ -715,8 +715,8 @@ export function Feed({
 
   return (
     <>
-      <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] left-4 z-30 flex items-center gap-1.5">
-        {showBackToTop ? (
+      {showBackToTop ? (
+        <div className="absolute top-[max(4rem,calc(env(safe-area-inset-top)+3.5rem))] left-4 z-30">
           <button
             type="button"
             aria-label="Back to top"
@@ -726,24 +726,8 @@ export function Feed({
           >
             <ArrowUp aria-hidden="true" className="size-4.5" />
           </button>
-        ) : null}
-        <button
-          type="button"
-          aria-label={refreshState === "refreshing" ? "Refreshing feed" : "Refresh feed"}
-          title="Refresh feed"
-          disabled={refreshState === "refreshing"}
-          onClick={() => void refreshFeed()}
-          className="inline-flex size-10 items-center justify-center rounded-full border border-foreground/15 bg-background/80 text-foreground/85 backdrop-blur-sm transition-[color,background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] outline-none hover:bg-background hover:text-foreground focus-visible:ring-2 focus-visible:ring-foreground/60 active:translate-y-px disabled:cursor-wait disabled:opacity-70"
-        >
-          <RefreshCw
-            aria-hidden="true"
-            className={cn(
-              "size-4.5",
-              refreshState === "refreshing" && "animate-spin motion-reduce:animate-none",
-            )}
-          />
-        </button>
-      </div>
+        </div>
+      ) : null}
 
       <div
         aria-live="polite"
